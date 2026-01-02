@@ -12,6 +12,41 @@ local function emptyfunc()
 end
 
 -- Global Namespaces and Classes
+log = log or {}
+log.ALERT            = 2
+log.ALL              = 255
+log.ALL_LEVELS       = 255
+log.ASYNC            = 0
+log.BACKUP           = 32768
+log.DEBUG            = 128
+log.ERROR            = 8
+log.EXTRA_INFO       = 512
+log.FULL             = 271
+log.IMMEDIATE        = 1
+log.INFO             = 64
+log.LEVEL            = 2
+log.MESSAGE          = 0
+log.MODELTIME        = 512
+log.MODULE           = 4
+log.NO_HEADER_FOOTER = 16384
+log.RELIABLE         = 32768
+log.THREAD           = 8
+log.TIME             = 1
+log.TIME_LOCAL       = 129
+log.TIME_RELATIVE    = 128
+log.TIME_UTC         = 1
+log.TRACE            = 256
+log.WARNING          = 16
+function log.alert(msg, ...) end
+function log.backup(msg, ...) end
+function log.debug(msg, ...) end
+function log.error(msg, ...) end
+function log.info(msg, ...) end
+function log.set_output() end
+function log.set_output_rules() end
+function log.warning() end
+function log.write() end
+
 --- Provides functions for logging and accessing mission environment data in the DCS World scripting environment. All logging messages are written to the dcs.log file in the user's Saved Games folder.
 ---@class env
 ---@field mission table Table containing the complete mission data structure as defined in the mission file.

@@ -79,7 +79,7 @@ TZ                    = "UTC 0"
 DISTPREFIX            := .build
 SCRIPTS_INSTALL_PATH  = $(INSTALLPREFIX)Scripts
 CONFIGS_INSTALL_PATH  = $(INSTALLPREFIX)Config
-READ_GLOBALS := net|atmosphere|country|env|Unit|StaticObject|Group|coalition|world|timer|trigger|missionCommands|coord|land|SceneryObject|AI|Controller|radio|Airbase|VoiceChat|Disposition|Spot|Warehouse
+READ_GLOBALS := net|atmosphere|country|env|Unit|StaticObject|Group|coalition|world|timer|trigger|missionCommands|coord|land|SceneryObject|AI|Controller|radio|Airbase|VoiceChat|Disposition|Spot|Warehouse|log
 
 export PREFIX PROJ_VERSION
 export INSTALL INSTALLFLAGS ZIP TAR SED LUA LUACC LUACHECK LUATESTS TZ

@@ -38,6 +38,9 @@ read_globals = {
 
 	-- DCSEx specific
 	"dcsext",
+
+	-- DCS logging
+	"log",
 }
 
 files["api/*"] = {

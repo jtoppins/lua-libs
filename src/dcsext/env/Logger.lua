@@ -6,27 +6,49 @@
 -- @classmod dcsext.env.Logger
 
 local class = require("dcsext.class")
+local check = require("dcsext.check")
+local dcsextmath = require("dcsext.math")
+
+if _G.log == nil or type(_G.log.write) ~= "function" then
+	error("log table not found (_G.log.write)")
+end
 
 local _loggers = {}
 local _settings = {
-	prefix      = "dcsext",
-	level       = 1,
-	debug       = false,
-	showErrors  = false,
-	logger      = {},
+	["logfile"] = "dcs",
+	["level"]   = log.ALERT + log.ERROR + log.WARNING + log.INFO,
+	["logger"]  = {},
+	["debug"]   = false,
 }
 
 local Logger = class("Logger")
 
 --- Logger logging levels.
--- Numeric levels passed to setLevel and setDefaultLogLevel, lower
--- values are more severe.
+-- Aliases of the DCS `log.*` severity constants. Passing one of
+-- these (or the equivalent bare `log.*` value) to `setLevel`,
+-- `setDefaultLogLevel`, or a value in `setAllLogLevels` is treated
+-- as a severity threshold: the level and everything more severe is
+-- enabled. To output only a specific level, compose a mask from
+-- the `log.*` constants directly.
 Logger.level = {
-	["error"] = 0,
-	["warn"]  = 1,
-	["info"]  = 2,
-	["debug"] = 4,
+	["error"] = log.ERROR,
+	["warn"]  = log.WARNING,
+	["info"]  = log.INFO,
+	["debug"] = log.DEBUG,
 }
+
+--- Single-bit severities expand to a threshold mask; composed
+-- masks are passed through unchanged.
+local _thresholds = {
+	[log.ERROR]   = log.ERROR,
+	[log.WARNING] = log.ERROR + log.WARNING,
+	[log.INFO]    = log.ERROR + log.WARNING + log.INFO,
+	[log.DEBUG]   = log.ERROR + log.WARNING + log.INFO + log.DEBUG,
+}
+
+local function _toMask(lvl)
+	return _thresholds[lvl] or lvl
+end
 
 --- Get the logger associated with name.
 -- Creates the logger on first use so callers sharing a name share a
@@ -42,125 +64,118 @@ function Logger.getByName(name)
 	return l
 end
 
---- Enable or disable debug level as the default for new loggers.
--- Existing loggers keep their current level.
--- @param debug value converted with dcsext.math.toBoolean
-function Logger.setDebug(debug)
-	debug = dcsext.math.toBoolean(debug)
-	_settings.debug = debug
-end
-
---- Set the default logging level that new loggers with use unless
--- not specified in the logger table.
--- @param lvl log level from Logger.level
-function Logger.setDefaultLogLevel(lvl)
-	lvl = dcsext.check.tblkey(lvl, Logger.level, "Logger.level")
-	_settings.level = lvl
+--- Set the default logging mask that new loggers use unless a
+-- mask is specified in the logger table.
+-- @param mask log level mask or a severity from Logger.level,
+--   expanded to a threshold mask when a single severity is given
+function Logger.setDefaultLogLevel(mask)
+	_settings.level = _toMask(mask)
 end
 
 --- Set specifically named loggers to have a specified default log
 -- level. This might be useful when you have a known set of named
 -- loggers and some need to log at debug vs. error.
 -- @param lvltbl a table where each key is the name of a logger
---      and the value is the log level.
+--      and the value is a log level mask or a severity from
+--      Logger.level.
 function Logger.setAllLogLevels(lvltbl)
-	lvltbl = dcsext.check.table(lvltbl)
+	lvltbl = check.table(lvltbl)
 	_settings.logger = lvltbl
 end
 
---- Set the log line prefix prepended to every log message generated.
--- This should be called first and set to something unique.
--- @param prefix the string prefix added to all log messages
-function Logger.setPrefix(prefix)
-	prefix = dcsext.check.string(prefix)
-	_settings.prefix = prefix
+--- Set the default log file name. As defined in log.set_output the filename
+-- is the basename of the file excluding the suffix (.log). Only affects
+-- loggers created after this call; existing loggers keep their current file.
+-- @param filename string of the log file to be written in
+--    <DCS>/Logs/<filename>.log
+function Logger.setLogFile(filename)
+	filename = check.string(filename)
+	_settings.logfile = filename
+end
+
+--- Enable or disable debug level as the default for new loggers.
+-- Existing loggers keep their current level.
+-- @param debug value converted with dcsext.math.toBoolean
+function Logger.setDebug(debug)
+	_settings.debug = dcsextmath.toBoolean(debug)
 end
 
 --- Constructor.
--- @param name unique facility name for this logger, shown in every
---     message it logs
-function Logger:__init(name)
-	self.name   = dcsext.check.string(name)
-	self.fmtstr = _settings.prefix .. "|%s: %s"
-	self.dbgfmt = _settings.prefix .. "-debug|%s: %s"
-	self:setLevel(_settings.level)
+-- @param name facility name
+-- @param level log level mask or a severity from Logger.level,
+--   expanded to a threshold mask when a single severity is given
+-- @param logfile log file name other than 'dcs.log'
+function Logger:__init(name, level, logfile)
+	self.name    = check.string(name)
+	self.logfile = logfile or _settings.logfile
+
+	if level == nil and _settings.debug == true then
+		level = Logger.level.debug
+	end
+	self.loglevel = _toMask(level or _settings.level)
+
 	if _settings.logger ~= nil and _settings.logger[name] ~= nil then
-		self:setLevel(_settings.logger[name])
-	elseif _settings.debug == true then
-		self:setLevel(Logger.level["debug"])
+		self.loglevel = _toMask(_settings.logger[name])
 	end
+	self:setOutput(log.FULL)
 
-	self.level              = nil
-	self.getByName          = nil
-	self.setDebug           = nil
-	self.setDefaultLogLevel = nil
-	self.setAllLogLevels    = nil
-	self.setPrefix          = nil
-
-	if _settings.showErrors == true then
-		self.errors = 0
-		self.showErrors = true
-	end
+	self.level               = nil
+	self.setDebug            = nil
+	self.getByName           = nil
+	self.setDefaultLogLevel  = nil
+	self.setAllLogLevels     = nil
+	self.setLogFile          = nil
 end
 
---- Sets the logging level of the logger object.
--- @param lvl numeric log level from Logger.level
+--- Sets the logging level.
+-- @param lvl log level mask or a severity from Logger.level,
+--   expanded to a threshold mask when a single severity is given
 function Logger:setLevel(lvl)
-	assert(type(lvl) == "number", "invalid log level, not a number")
-	assert(lvl >= Logger.level["error"] and lvl <= Logger.level["debug"],
-			"invalid log level, out of range")
-	self.__lvl = lvl
+	check.number(lvl)
+	self.loglevel = _toMask(lvl)
+	self:setOutput(log.FULL)
 end
 
-function Logger:_log(sink, fmtstr, userfmt, showErrors, ...)
-	sink(string.format(fmtstr, self.name,
-		string.format(userfmt, ...)), showErrors)
+--- Sets the output mode.
+-- @param mode output mode flags
+function Logger:setOutput(mode)
+	log.set_output(self.logfile, self.name, self.loglevel, mode)
+end
+
+--- Log a message.
+-- @param level log the message at the specified level
+-- @param fmtstr format string same as string.format
+-- @param ... values to format
+function Logger:log(level, fmtstr, ...)
+	log.write(self.name, level, string.format(fmtstr, ...))
 end
 
 --- Log an error message.
--- @param userfmt format string same as string.format
+-- @param fmtstr format string same as string.format
 -- @param ... values to format
-function Logger:error(userfmt, ...)
-	if self.showErrors then
-		self.errors = self.errors + 1
-		if self.errors > 3 then
-			self:_log(env.error, self.fmtstr,
-				"Supressing further messages from this logger\n"..
-				"(check dcs.log for more errors)", true)
-			self.showErrors = false
-		end
-	end
-	self:_log(env.error, self.fmtstr, userfmt, self.showErrors, ...)
+function Logger:error(fmtstr, ...)
+	self:log(log.ERROR, fmtstr, ...)
 end
 
 --- Log a warning message.
--- @param userfmt format string same as string.format
+-- @param fmtstr format string same as string.format
 -- @param ... values to format
-function Logger:warn(userfmt, ...)
-	if self.__lvl < Logger.level["warn"] then
-		return
-	end
-	self:_log(env.warning, self.fmtstr, userfmt, false, ...)
+function Logger:warn(fmtstr, ...)
+	self:log(log.WARNING, fmtstr, ...)
 end
 
 --- Log an info message.
--- @param userfmt format string same as string.format
+-- @param fmtstr format string same as string.format
 -- @param ... values to format
-function Logger:info(userfmt, ...)
-	if self.__lvl < Logger.level["info"] then
-		return
-	end
-	self:_log(env.info, self.fmtstr, userfmt, false, ...)
+function Logger:info(fmtstr, ...)
+	self:log(log.INFO, fmtstr, ...)
 end
 
 --- Log a debug message.
--- @param userfmt format string same as string.format
+-- @param fmtstr format string same as string.format
 -- @param ... values to format
-function Logger:debug(userfmt, ...)
-	if self.__lvl < Logger.level["debug"] then
-		return
-	end
-	self:_log(env.info, self.dbgfmt, userfmt, false, ...)
+function Logger:debug(fmtstr, ...)
+	self:log(log.DEBUG, fmtstr, ...)
 end
 
 return Logger
