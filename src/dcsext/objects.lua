@@ -5,6 +5,7 @@
 --
 -- * `Weapon` - representation of a DCS Weapon object with impact
 --   prediction helpers
+-- * `AmmoCount` - totals a unit's weapons into AG/AA/GUN categories
 
 local pkgname = "dcsext.objects"
 local _t = {}
@@ -13,5 +14,9 @@ local _t = {}
 -- helpers.
 -- @see dcsext.objects.Weapon
 _t.Weapon = require(pkgname..".Weapon")
+
+--- Totals a unit's weapons into AG, AA and GUN categories.
+-- @see dcsext.objects.AmmoCount
+_t.AmmoCount = require(pkgname..".AmmoCount")
 
 return _t
