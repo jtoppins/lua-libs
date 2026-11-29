@@ -50,3 +50,14 @@ jobs:
         asset_path: ./dcsext-${{ env.PROJ_VERSION }}.zip
         asset_name: dcsext-${{ env.PROJ_VERSION }}.zip
         asset_content_type: application/zip
+
+    - name: Upload Mission Bundle
+      id: upload_mission_bundle
+      uses: actions/upload-release-asset@v1.0.2
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        upload_url: ${{ steps.create_release.outputs.upload_url }}
+        asset_path: ./dcsext-mission.lua
+        asset_name: dcsext-${{ env.PROJ_VERSION }}-mission.lua
+        asset_content_type: text/plain

@@ -72,6 +72,7 @@ LUACHECK_OPTS         = $(if $(Q),-q)
 LUATESTS              = busted
 LUADOC                = ldoc
 LUADOC_OPTS           = $(if $(Q),-q) -i
+GENBUNDLE             = $(srctree)/scripts/genbundle
 TZ                    = "UTC 0"
 DISTPREFIX            := .build
 SCRIPTS_INSTALL_PATH  = $(INSTALLPREFIX)Scripts
@@ -82,10 +83,13 @@ export INSTALL INSTALLFLAGS ZIP TAR SED LUA LUACC LUACHECK LUATESTS TZ
 export LUACHECK_OPTS LUADOC LUADOC_OPTS
 
 generated_docs := docs/_reference
+generated_template := src/$(MODNAME).lua.in
 generated_sources := src/$(MODNAME).lua
 source_files := $(generated_sources)
 source_files += $(filter %.lua, $(wildcard src/$(MODNAME)/* src/$(MODNAME)/*/*))
-rm-files := $(generated_docs) $(generated_sources)
+bundle_file := $(MODNAME)-mission.lua
+bundle_sources := $(filter-out $(generated_sources),$(source_files))
+rm-files := $(generated_docs) $(generated_sources) $(bundle_file)
 install-targets := mod_install
 
 PHONY += all
@@ -108,8 +112,10 @@ PHONY += uninstall
 uninstall:
 	$(if $(PREFIX),$(call cmd,mod_remove),$(error PREFIX not defined.))
 
-PHONY += dist
-dist: $(MODNAME)-$(PROJ_VERSION).zip
+PHONY += dist bundle
+dist: bundle $(MODNAME)-$(PROJ_VERSION).zip
+
+bundle: $(bundle_file)
 
 $(MODNAME)-$(PROJ_VERSION).zip: PREFIX=$(DISTPREFIX)
 $(MODNAME)-$(PROJ_VERSION).zip: install
@@ -119,10 +125,11 @@ PHONY += check syntax tests
 check: syntax tests generated-docs
 
 syntax: generated
-	$(Q)$(LUACHECK) $(LUACHECK_OPTS) src tests scripts/gendocs
+	$(Q)$(LUACHECK) $(LUACHECK_OPTS) src tests scripts/gendocs \
+		$(GENBUNDLE)
 	$(Q)git diff --check
 
-tests: generated
+tests: generated bundle
 	$(Q)(cd tests; $(LUATESTS))
 
 PHONY += docs
@@ -145,6 +152,7 @@ help:
 	@echo '  syntax       - Run luacheck lint checker'
 	@echo '  tests        - Run unit tests'
 	@echo '  docs         - Build documentation'
+	@echo '  bundle       - Generate the single-file mission bundle'
 	@echo '  install      - Install mod into the directory specified by'
 	@echo '                 PREFIX'
 	@echo '  uninstall    - Uninstall mod that was installed to PREFIX'
@@ -189,6 +197,14 @@ quiet_cmd_genfile = GEN     $@
 
 $(generated_sources): %.lua: %.lua.in
 	$(call cmd,genfile)
+
+quiet_cmd_genbundle = GEN     $@
+      cmd_genbundle = \
+		$(GENBUNDLE) $(generated_template) \
+			$(PROJ_VERSION) $(bundle_sources) > $@
+
+$(bundle_file): $(generated_template) $(bundle_sources) $(GENBUNDLE)
+	$(call cmd,genbundle)
 
 quiet_cmd_gendocs = LDOC    $@
       cmd_gendocs = \

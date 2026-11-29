@@ -11,6 +11,8 @@
 !.agents
 
 # ignore generated files
+dcsext-mission.lua
+*.zip
 src/libs.lua
 src/dcsext.lua
 docs/_reference
