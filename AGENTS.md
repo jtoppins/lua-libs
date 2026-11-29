@@ -15,6 +15,11 @@ runtime.
 - Docs: `make docs` (LDoc + `scripts/gendocs` → `docs/_reference/`)
 - Install to DCS saved games: `make install PREFIX="<SAVED_GAMES>/DCS"`
 - Release zip: `make dist`
+- Executable scripts in `scripts/` use `#!/usr/bin/env lua5.1`; expose them
+  through a Makefile variable (for example `GENBUNDLE`) instead of repeating
+  the path.
+- When adding or renaming a script, grep the repo for the old name and
+  centralize the path in one Makefile variable.
 
 ## Generated code
 
@@ -27,6 +32,12 @@ runtime.
   `src/dcsext.lua.in`.
 - New DCS globals go in `.luacheckrc` `read_globals`.
 - `.build/` is untracked local directory for scratch output; don't commit it.
+- Generated Lua files, including `dcsext-mission.lua`, must start with the
+  SPDX header; emit the header before other declarations.
+- `dcsext-mission.lua` is gitignored, built by `make bundle`/`make dist`,
+  excluded from the installable zip, and uploaded as a separate release asset.
+- The mission bundle uses ambient `_G` stdlib modules when present; stubs are
+  fallback-only. `dcsext.env.terrain` stays omitted.
 
 ## Agent context files
 
@@ -55,8 +66,15 @@ starting work:
 - When resuming a session, first reconcile the list against repo state
   (`git log --oneline`, `git status`) and correct stale statuses before
   starting new work.
+- Before reporting staging state, run `git status --short`,
+  `git diff --cached --name-only`, and `git diff --name-only`; reconcile
+  again after every user commit.
+- Treat plan documents as session artifacts unless explicitly requested as
+  repo files.
 - After editing source files run `make check`, then review `git diff`
   before reporting the change as done.
+- After changing a generator, also verify generated output ordering and run
+  `make dist`.
 - Feature branches off `master`; PRs merge into `master`.
 - Tagging `v*` triggers a release build (`make dist` zip attached to the
   GitHub release).
