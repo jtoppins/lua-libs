@@ -8,24 +8,22 @@
 -- least cost plan of actions reaching a goal world state.
 -- The unit tests serve as an example of its usage.
 
-local overrideOps = require("dcsext.overrideOps")
 local class = require("dcsext.class")
 local graph = require("dcsext.containers.graph")
 local astar = require("dcsext.algorithms.search_astar")
 
 local ANYHANDLE = {}
 
-local propmt = {}
-function propmt.__eq(self, other)
-	return self.id == other.id and (self.value == other.value or
-		self.value == ANYHANDLE or other.value == ANYHANDLE)
-end
-
 --- Provides a common interface for representing an agent centric
 -- symbolic state. Two Property objects are equal when their ids
 -- match and either their values match or one of the values is the
 -- ANYHANDLE wildcard, which matches any value.
-local Property = overrideOps(class("world-property"), propmt)
+local Property = class("world-property")
+
+function Property.__mt.__eq(self, other)
+	return self.id == other.id and (self.value == other.value or
+		self.value == ANYHANDLE or other.value == ANYHANDLE)
+end
 
 --- Constructor.
 -- @param __id a globally unique ID of the symbol

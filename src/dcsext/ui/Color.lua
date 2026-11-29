@@ -7,7 +7,6 @@
 
 local class  = require("dcsext.class")
 local mymath = require("dcsext.math")
-local overrideOps = require("dcsext.overrideOps")
 
 local function setColor(_, _, new, old)
 	local v = tonumber(new)
@@ -18,13 +17,12 @@ local function setColor(_, _, new, old)
 	return mymath.clamp(v, 0, 1)
 end
 
-local colormt = {}
-function colormt.__eq(self, other)
+local Color = class("Color")
+
+function Color.__mt.__eq(self, other)
 	return self.red == other.red and self.green == other.green and
 		self.blue == other.blue and self.alpha == other.alpha
 end
-
-local Color = overrideOps(class("Color"), colormt)
 
 --- Copy constructor.
 -- Missing channels default to 0.
