@@ -43,4 +43,51 @@ describe("validate dcsext.world", function()
 		assert.is_true(dcsext.world.unit.getMach(250, 70000) >
 			       dcsext.world.unit.getMach(250, 101325))
 	end)
+
+	test("unit isAlive", function()
+		local function unit(exist, life)
+			return {
+				isExist = function() return exist end,
+				getLife = function() return life end,
+			}
+		end
+
+		assert.is_false(dcsext.world.unit.isAlive(nil))
+		assert.is_false(dcsext.world.unit.isAlive(unit(false, 1)))
+		assert.is_false(dcsext.world.unit.isAlive(unit(true, 0)))
+		assert.is_false(dcsext.world.unit.isAlive(unit(true, 0.9)))
+		assert.is_true(dcsext.world.unit.isAlive(unit(true, 1)))
+		assert.is_true(dcsext.world.unit.isAlive(unit(true, 5)))
+	end)
+
+	test("group isAlive", function()
+		local function unit(exist, life)
+			return {
+				isExist = function() return exist end,
+				getLife = function() return life end,
+			}
+		end
+
+		local function group(exist, units)
+			return {
+				isExist = function() return exist end,
+				getUnits = function() return units end,
+			}
+		end
+
+		local alive = unit(true, 1)
+		local dead = unit(true, 0)
+
+		assert.is_false(dcsext.world.group.isAlive(nil))
+		assert.is_false(dcsext.world.group.isAlive(
+				group(false, {alive})))
+		assert.is_false(dcsext.world.group.isAlive(
+				group(true, {})))
+		assert.is_false(dcsext.world.group.isAlive(
+				group(true, {dead, dead})))
+		assert.is_true(dcsext.world.group.isAlive(
+				group(true, {dead, alive})))
+		assert.is_true(dcsext.world.group.isAlive(
+				group(true, {alive})))
+	end)
 end)

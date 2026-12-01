@@ -88,6 +88,13 @@ end
 
 _t.unit = {}
 
+--- Is `unit` still alive?
+-- @param unit DCS Unit instance
+-- @return true if the unit is alive
+function _t.unit.isAlive(unit)
+	return unit ~= nil and unit:isExist() and unit:getLife() >= 1
+end
+
 --- Is `unit` controlled by a player?
 -- @param unit DCS Unit instance
 -- return true if the unit is controlled by a player
@@ -315,13 +322,24 @@ end
 _t.group = {}
 
 --- Is `grp` alive according to DCS?
--- A more refined but heavier version of this function is to
--- check that there exists at least one unit with a life value
--- greater than or equal to one.
+-- A more refined but heavier version which checks that there
+-- exists at least one unit with a life value greater than or
+-- equal to one.
 -- @param grp a DCS Group instance
 -- @return true the group is alive
 function _t.group.isAlive(grp)
-	return (grp ~= nil and grp:isExist() and grp:getSize() > 0)
+	local ret = grp ~= nil and grp:isExist()
+	local unit = false
+
+	if ret then
+		for _, u in pairs(grp:getUnits()) do
+			unit = unit or _t.unit.isAlive(u)
+			if unit then
+				break
+			end
+		end
+	end
+	return ret and unit
 end
 
 --- Does `grp` have at least one player unit in the group?
