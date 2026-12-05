@@ -273,7 +273,7 @@ local P0    = 101325 -- units: Pascals (Pa)
 -- @param ps static pressure
 function _t.unit.getMach(cas, ps)
 	local q = (((cas / a0)^2 / 5) + 1)^3.5 - 1
-	local M = math.sqrt(5 * (((q / ps) + 1)^(2/7) - 1))
+	local M = math.sqrt(5 * (((q / (ps / P0)) + 1)^(2 / 7) - 1))
 	return M
 end
 

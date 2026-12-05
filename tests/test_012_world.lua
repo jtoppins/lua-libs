@@ -31,4 +31,16 @@ describe("validate dcsext.world", function()
 		assert.is.near(dcsext.world.unit.getPitch(position),
 				0.347, 0.001)
 	end)
+
+	test("getMach", function()
+		-- At sea level (ps == P0) the Mach number equals cas / a0.
+		assert.is.near(dcsext.world.unit.getMach(100, 101325),
+				100 / 340.2778, 0.000001)
+		assert.is.near(dcsext.world.unit.getMach(250, 101325),
+				250 / 340.2778, 0.000001)
+		-- Lower static pressure (higher altitude) yields a higher
+		-- Mach number for the same calibrated airspeed.
+		assert.is_true(dcsext.world.unit.getMach(250, 70000) >
+			       dcsext.world.unit.getMach(250, 101325))
+	end)
 end)
