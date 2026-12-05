@@ -14,9 +14,11 @@ jobs:
   build:
     name: Upload DCS Mod package
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     steps:
     - name: Checkout Code
-      uses: actions/checkout@v5
+      uses: actions/checkout@v7
       with:
         fetch-depth: 0
 
@@ -30,34 +32,11 @@ jobs:
       run: make dist
 
     - name: Create Release
-      id: create_release
-      uses: actions/create-release@v1
       env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        tag_name: ${{ github.ref }}
-        release_name: Release ${{ github.ref }}
-        draft: false
-        prerelease: false
-
-    - name: Upload Release
-      id: upload_release_asset
-      uses: actions/upload-release-asset@v1.0.2
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        upload_url: ${{ steps.create_release.outputs.upload_url }}
-        asset_path: ./dcsext-${{ env.PROJ_VERSION }}.zip
-        asset_name: dcsext-${{ env.PROJ_VERSION }}.zip
-        asset_content_type: application/zip
-
-    - name: Upload Mission Bundle
-      id: upload_mission_bundle
-      uses: actions/upload-release-asset@v1.0.2
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      with:
-        upload_url: ${{ steps.create_release.outputs.upload_url }}
-        asset_path: ./dcsext-mission.lua
-        asset_name: dcsext-${{ env.PROJ_VERSION }}-mission.lua
-        asset_content_type: text/plain
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        gh release create "$PROJ_VERSION" \
+          "./dcsext-${PROJ_VERSION}.zip#dcsext-${PROJ_VERSION}.zip" \
+          "./dcsext-mission.lua#dcsext-${PROJ_VERSION}-mission.lua" \
+          --title "Release $PROJ_VERSION" \
+          --notes ""
