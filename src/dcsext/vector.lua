@@ -101,6 +101,13 @@ function Vec2.__mt.__div(self, rhs)
 	return Vec2(v)
 end
 
+-- Cross product '^'
+function Vec2.__mt.__pow(self, rhs)
+	assert((type(rhs) == "table") and rhs.x ~= nil and rhs.y ~= nil,
+		"value error: illegal cross-product rhs not a 2D vector")
+	return self.x * rhs.y - self.y * rhs.x
+end
+
 --- Constructor. Create Vec2 object from `obj`. The constructor
 -- never fails and if no coordinate elements are detected all values
 -- will be zero.
