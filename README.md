@@ -6,8 +6,47 @@ permalink: /
 
 # DCS Extensions (DCSExt)
 
-A set of LUA classes and functions that extend the DCS mission scripting
-environment so richer missions can be created.
+DCS Extensions (DCSExt) is a Lua library that expands the mission-scripting
+environment of Digital Combat Simulator (DCS), a combat flight simulator where
+mission authors write Lua scripts that run inside a heavily sandboxed engine.
+Because DCS strips out os, io, lfs, package, and require after loading,
+ordinary Lua libraries cannot be used; DCSExt is built specifically to survive
+that sandbox and be loaded through the game's plugin system with a single line
+added to MissionScripting.lua.
+
+It provides a broad, modular toolkit: vector math and geometry, containers and
+data structures, JSON and string utilities, class/object system, timers, TACAN
+helpers, AI and world helpers, UI, terrain/environment queries, debugging, and
+type checking. Everything is organized as submodules under one dcsext global,
+so mission authors can pull in only what they need while keeping memory
+overhead low—no background processes or auto-indexing run unless a function is
+actually called.
+
+You should use it if you build DCS missions and want richer, more maintainable
+scripting without reinventing utilities for math, data handling, or game-world
+interaction. It is LGPLv3-licensed, actively developed, ships as a release zip
+that drops into the saved-games folder, and includes unit tests and generated
+API docs.
+
+## Using the Mission Bundle
+
+The generated [dcsext-mission.lua](https://github.com/jtoppins/lua-libs/releases/latest)
+is a single-file, self-contained bundle of the entire DCSExt library, produced
+by make bundle (and shipped as a separate release asset, not inside the
+installable zip). It is designed for the DCS mission runtime, where require,
+package, and most stdlib modules have been removed: it inlines all submodules,
+strips require calls, and falls back to stubs only when ambient os/io/lfs are
+unavailable, so it loads cleanly in a sanitized environment.
+
+To use it in the Mission Editor, build or download dcsext-mission.lua, then add
+a trigger that runs early (for example, condition "Time More" than 0 seconds,
+or mission start) with the action "DO SCRIPT FILE" pointing at
+dcsext-mission.lua. That executes the bundle once and registers the global
+dcsext table, after which other mission scripts and trigger actions can call
+dcsext.vector, dcsext.table, etc. Because the bundle is self-contained, no
+installation into `<SAVED_GAMES>/DCS/Scripts` is required for that mission,
+making it convenient for sharing missions or running on servers where DCSExt is
+not installed.
 
 ## Contribution Guide
 
