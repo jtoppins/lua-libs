@@ -55,4 +55,92 @@ describe("algorithms", function()
 		assert.is_true(path:empty())
 		assert.is.equal(cost, nil)
 	end)
+
+	test("A* lazy deletion expansion count", function()
+		-- Improvement graph: X is first reached by an expensive short
+		-- path (S->X, 10) and then improved by a cheap long path
+		-- (S->Y->X, 2) before X pops. Without lazy deletion X expands
+		-- twice; with it, only the cheaper entry expands.
+		local G = graph.Graph()
+		local s = graph.Node(); s.name = "S"
+		local x = graph.Node(); x.name = "X"
+		local y = graph.Node(); y.name = "Y"
+		local goal = graph.Node(); goal.name = "G"
+		assert(G:add_node(s) == graph.errno.ENONE)
+		assert(G:add_node(x) == graph.errno.ENONE)
+		assert(G:add_node(y) == graph.errno.ENONE)
+		assert(G:add_node(goal) == graph.errno.ENONE)
+		assert(G:add_edge(s, x, graph.Edge(10)) == graph.errno.ENONE)
+		assert(G:add_edge(s, y, graph.Edge(1)) == graph.errno.ENONE)
+		assert(G:add_edge(y, x, graph.Edge(1)) == graph.errno.ENONE)
+		assert(G:add_edge(x, goal, graph.Edge(10)) == graph.errno.ENONE)
+
+		local expansions = 0
+		local orig = G.neighbors
+		G.neighbors = function(self, node)
+			if node == x then
+				expansions = expansions + 1
+			end
+			return orig(self, node)
+		end
+
+		local path, cost = search_astar(G, s, goal,
+					function() return 0; end)
+		assert.is_false(path:empty())
+		assert.is.equal(cost, 12)
+		assert.is.equal(expansions, 1)
+	end)
+
+	test("A* lazy deletion optimality on improvement graph", function()
+		local G = graph.Graph()
+		local s = graph.Node(); s.name = "S"
+		local x = graph.Node(); x.name = "X"
+		local y = graph.Node(); y.name = "Y"
+		local goal = graph.Node(); goal.name = "G"
+		assert(G:add_node(s) == graph.errno.ENONE)
+		assert(G:add_node(x) == graph.errno.ENONE)
+		assert(G:add_node(y) == graph.errno.ENONE)
+		assert(G:add_node(goal) == graph.errno.ENONE)
+		assert(G:add_edge(s, x, graph.Edge(10)) == graph.errno.ENONE)
+		assert(G:add_edge(s, y, graph.Edge(1)) == graph.errno.ENONE)
+		assert(G:add_edge(y, x, graph.Edge(1)) == graph.errno.ENONE)
+		assert(G:add_edge(x, goal, graph.Edge(10)) == graph.errno.ENONE)
+
+		local path, cost = search_astar(G, s, goal,
+					function() return 0; end)
+		assert.is.equal(cost, 12)
+		local vpath = { "S", "Y", "X", "G" }
+		local i = 1
+		for _, v in path:iterate() do
+			assert(vpath[i] == v.name)
+			i = i + 1
+		end
+		assert.is.equal(i - 1, #vpath)
+	end)
+
+	test("A* lazy deletion goal entry ordering", function()
+		-- Goal node receives an improving push; the first goal pop must
+		-- end the search with the cheapest goal cost.
+		local G = graph.Graph()
+		local s = graph.Node(); s.name = "S"
+		local y = graph.Node(); y.name = "Y"
+		local goal = graph.Node(); goal.name = "G"
+		assert(G:add_node(s) == graph.errno.ENONE)
+		assert(G:add_node(y) == graph.errno.ENONE)
+		assert(G:add_node(goal) == graph.errno.ENONE)
+		assert(G:add_edge(s, goal, graph.Edge(10)) == graph.errno.ENONE)
+		assert(G:add_edge(s, y, graph.Edge(1)) == graph.errno.ENONE)
+		assert(G:add_edge(y, goal, graph.Edge(1)) == graph.errno.ENONE)
+
+		local path, cost = search_astar(G, s, goal,
+					function() return 0; end)
+		assert.is.equal(cost, 2)
+		local vpath = { "S", "Y", "G" }
+		local i = 1
+		for _, v in path:iterate() do
+			assert(vpath[i] == v.name)
+			i = i + 1
+		end
+		assert.is.equal(i - 1, #vpath)
+	end)
 end)
