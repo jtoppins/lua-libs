@@ -55,14 +55,25 @@ local function class(name, base, ...)
 		-- allow new object to be created directly,
 		-- example: o = Object()
 		__call = function(cls, ...)
-			local c = mytable.shallowCopy(cls)
-			c._props = mytable.deepCopy(newcls._props)
-			c.__mt = nil
-			if cls.__mt ~= nil then
-				setmetatable(c, cls.__mt)
+			local c = {}
+			for k, v in next, cls, nil do
+				if k ~= "_props" and k ~= "__mt" then
+					c[k] = v
+				end
 			end
-			if type(c.__init) == "function" then
-				c.__init(c, ...)
+			if newcls._props ~= nil and
+			   next(newcls._props) ~= nil then
+				c._props = mytable.deepCopy(newcls._props)
+			else
+				c._props = {}
+			end
+			local mt = cls.__mt
+			if mt ~= nil then
+				setmetatable(c, mt)
+			end
+			local init = c.__init
+			if type(init) == "function" then
+				init(c, ...)
 			end
 			return c
 		end,
