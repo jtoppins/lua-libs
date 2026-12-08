@@ -11,18 +11,7 @@ local function _dotproduct(U, V)
 		(U.z or 0) * (V.z or 0)
 end
 
---- Calculate the unit vector of `vec`.
--- @param vec vector to calculate the unit vector of.
--- @return unit vector of vec
-local function unitvec(vec)
-	local l = vec:magnitude()
-
-	if l == 0 then
-		return nil
-	end
-
-	return vec / l
-end
+local unitvec
 
 --- 2D Vector Math.
 -- Metamethods support scalar addition, subtraction, multiplication,
@@ -381,7 +370,11 @@ end
 -- @param theta angle of rotation in radians
 -- @return the rotated vector
 function Vec3:rotAxis(axis, theta)
-	local k = unitvec(Vec3(axis))
+	local a = axis
+	if not (type(a) == "table" and a.isa and a:isa(Vec3)) then
+		a = Vec3(axis)
+	end
+	local k = unitvec(a)
 	local cosa = math.cos(theta)
 	local sina = math.sin(theta)
 	local versa = 1.0 - cosa
@@ -397,6 +390,22 @@ function Vec3:rotAxis(axis, theta)
 	return Vec3(v)
 end
 
+--- Calculate the unit vector of `vec`.
+-- @param vec vector to calculate the unit vector of.
+-- @return unit vector of vec
+unitvec = function(vec)
+	local l = vec:magnitude()
+
+	if l == 0 then
+		return nil
+	end
+
+	if vec.z ~= nil then
+		return Vec3.new(vec.x / l, vec.y / l, vec.z / l)
+	end
+	return Vec2.new(vec.x / l, vec.y / l)
+end
+
 local _t = {}
 _t.Vec2 = Vec2
 _t.Vec3 = Vec3
@@ -407,12 +416,10 @@ _t.Vec3 = Vec3
 -- @return bearing in radians
 -- @within vector
 function _t.bearing(vec1, vec2)
-	local v
 	vec1 = _t.Vec2(vec1)
 	vec2 = _t.Vec2(vec2)
 
-	v = vec1 - vec2
-	return math.atan2(v.y, v.x)
+	return math.atan2(vec1.y - vec2.y, vec1.x - vec2.x)
 end
 
 --- Calculate the distance between `vec1` and `vec2`.
@@ -421,8 +428,10 @@ end
 -- @return distance between vec1 and vec2
 -- @within vector
 function _t.distance(vec1, vec2)
-	local v = vec2 - vec1
-	return v:magnitude()
+	local dx = (vec2.x or 0) - (vec1.x or 0)
+	local dy = (vec2.y or 0) - (vec1.y or 0)
+	local dz = (vec2.z or 0) - (vec1.z or 0)
+	return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
 --- Calculate the unit vector of `vec`.
@@ -462,7 +471,13 @@ end
 function _t.projection(A, B)
 	local dotAB = _t.dot(A, B)
 	local dotBB = _t.dot(B, B)
-	return (dotAB / dotBB) * B
+	local scale = dotAB / dotBB
+
+	if B.z ~= nil then
+		return _t.Vec3.new(B.x * scale, B.y * scale,
+			B.z * scale)
+	end
+	return _t.Vec2.new(B.x * scale, B.y * scale)
 end
 
 return _t
