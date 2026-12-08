@@ -10,4 +10,13 @@ busted._all = {
 	verbose = true,
 }
 
+busted.bench = {
+	pattern = "bench_",
+	["exclude-tags"] = "full",
+}
+
+busted["bench-full"] = {
+	pattern = "bench_",
+}
+
 return busted

@@ -132,6 +132,13 @@ syntax: generated
 tests: generated bundle
 	$(Q)(cd tests; $(LUATESTS))
 
+PHONY += bench bench-full
+bench: generated
+	$(Q)(cd tests; $(LUATESTS) --run=bench)
+
+bench-full: generated
+	$(Q)(cd tests; $(LUATESTS) --run=bench-full)
+
 PHONY += docs
 docs: generated generated-docs
 
