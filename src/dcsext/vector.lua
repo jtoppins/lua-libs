@@ -6,14 +6,9 @@ require("math")
 local class = require("dcsext.class")
 
 local function _dotproduct(U, V)
-	local sum = 0
-
-	for _, n in ipairs({'x', 'y', 'z'}) do
-		if U[n] and V[n] then
-			sum = sum + (U[n] * V[n])
-		end
-	end
-	return sum
+	return (U.x or 0) * (V.x or 0) +
+		(U.y or 0) * (V.y or 0) +
+		(U.z or 0) * (V.z or 0)
 end
 
 --- Calculate the unit vector of `vec`.
@@ -320,7 +315,8 @@ end
 
 --- Calculate the vector magnitude.
 function Vec3:magnitude()
-	return math.sqrt(self.x^2 + self.y^2 + self.z^2)
+	return math.sqrt(self.x * self.x + self.y * self.y +
+		self.z * self.z)
 end
 
 --- Alias to get the magnitude of the vector.
@@ -390,9 +386,15 @@ function Vec3:rotAxis(axis, theta)
 	local sina = math.sin(theta)
 	local versa = 1.0 - cosa
 	local dotkv = _dotproduct(k, self) * versa
-	local crosskv = k ^ self
+	local cx = k.y * self.z - k.z * self.y
+	local cy = k.z * self.x - k.x * self.z
+	local cz = k.x * self.y - k.y * self.x
 
-	return Vec3((self * cosa) + (crosskv * sina) + (k * dotkv))
+	local v = {}
+	v.x = self.x * cosa + cx * sina + k.x * dotkv
+	v.y = self.y * cosa + cy * sina + k.y * dotkv
+	v.z = self.z * cosa + cz * sina + k.z * dotkv
+	return Vec3(v)
 end
 
 local _t = {}
