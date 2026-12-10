@@ -190,6 +190,10 @@ function Template:__init(...)
 	self.countryid = opts.countryid or countryid
 	self.category = opts.category or category
 	self.data = mytable.deepCopy(opts.data or data or {})
+	self.statics = nil
+	if type(opts.statics) == "table" then
+		self.statics = mytable.deepCopy(opts.statics)
+	end
 	self.uniqueNames = (opts.uniqueNames == true)
 	self.route = opts.route
 	self._uncontrolled = opts.uncontrolled
@@ -232,6 +236,21 @@ function Template.static(countryid, staticData, opts)
 	opts = opts or {}
 	local category = opts.category or Unit.Category.STRUCTURE
 	return Template(countryid, category, staticData, opts)
+end
+
+--- Create a pseudo-group of static objects.
+-- @param countryid country id
+-- @param staticDefs array of static object definitions
+-- @param opts optional overrides
+-- @return Template instance
+-- Note: opts.name is ignored; each static keeps its own name.
+function Template.staticGroup(countryid, staticDefs, opts)
+	opts = opts or {}
+	if type(staticDefs) ~= "table" then
+		error("staticDefs must be a table")
+	end
+	return Template(countryid, Unit.Category.STRUCTURE, nil,
+		mytable.merge({ statics = staticDefs }, opts))
 end
 
 --- Wrap a mission group table.
@@ -321,11 +340,15 @@ function Template:clone()
 	if route ~= nil and type(route.clone) == "function" then
 		route = route:clone()
 	end
-	return Template(self.countryid, self.category, self.data, {
+	local opts = {
 		uniqueNames = self.uniqueNames,
 		route = route,
 		uncontrolled = self._uncontrolled,
-	})
+	}
+	if type(self.statics) == "table" then
+		opts.statics = self.statics
+	end
+	return Template(self.countryid, self.category, self.data, opts)
 end
 
 local function applyUniqueIfNeeded(data, countryid, opts, self)
@@ -366,11 +389,72 @@ local function applyGroupSpawnOptions(self, data, opts)
 	applyRoute(data, route)
 end
 
+local function staticGroupOrigin(statics)
+	if type(statics) == "table" and #statics > 0 then
+		local s = statics[1]
+		return s.x or 0, s.y or 0
+	end
+	return 0, 0
+end
+
+local function resolveStaticGroupOrigin(self, opts)
+	local baseX, baseY = staticGroupOrigin(self.statics or {})
+	local newX, newY = baseX, baseY
+	local pos = opts.position or opts.point or opts.at
+	if pos ~= nil then
+		newX = pos.x
+		newY = pos.y
+	end
+	return baseX, baseY, newX, newY
+end
+
+local function applyStaticUniqueName(s, countryid, id)
+	local base = s.name or "Static"
+	local token = sideToken(countryid)
+	s.name = string.format("%s_%s_%d", base, token, id)
+end
+
+local function spawnStaticGroup(self, opts)
+	opts = opts or {}
+	local countryid = opts.countryid or self.countryid
+	local statics = mytable.deepCopy(self.statics or {})
+	local baseOriginX, baseOriginY, newOriginX, newOriginY =
+		resolveStaticGroupOrigin(self, opts)
+	local rotation = opts.rotation or 0
+	local heading = opts.heading
+	local unique = opts.uniqueNames
+	if unique == nil then
+		unique = self.uniqueNames
+	end
+	local id
+	if unique then
+		id = nextCounter()
+	end
+	local result = {}
+	for _, s in ipairs(statics) do
+		if unique then
+			applyStaticUniqueName(s, countryid, id)
+		end
+		transformStatic(s, baseOriginX, baseOriginY,
+			newOriginX, newOriginY, rotation, heading)
+		local tpl = {
+			countryid = countryid,
+			category = Unit.Category.STRUCTURE,
+			data = s,
+		}
+		table.insert(result, dcsext.world.spawn(tpl))
+	end
+	return result
+end
+
 --- Spawn the template into the world.
 -- @param opts spawn overrides
 -- @return spawned DCS object or nil
 function Template:spawn(opts)
 	opts = opts or {}
+	if type(self.statics) == "table" then
+		return spawnStaticGroup(self, opts)
+	end
 	local countryid = opts.countryid or self.countryid
 	local category = opts.category or self.category
 	local data = mytable.deepCopy(self.data or {})
@@ -533,6 +617,115 @@ function Template.ship(name, unitType, x, y, opts)
 	}
 	applyOpts(unit, opts)
 	return unit
+end
+
+--- Curated payload alias table (limited, non-exhaustive).
+Template.payloadAliases = {}
+
+--- Register or override a payload alias.
+-- @param name alias name
+-- @param clsid CLSID string
+function Template.registerPayloadAlias(name, clsid)
+	if type(name) ~= "string" or type(clsid) ~= "string" then
+		error("invalid payload alias")
+	end
+	Template.payloadAliases[name:lower()] = clsid
+end
+
+local function resolvePayloadAlias(clsidOrAlias)
+	if type(clsidOrAlias) ~= "string" then
+		return clsidOrAlias
+	end
+	local alias = Template.payloadAliases[clsidOrAlias:lower()]
+	if alias ~= nil then
+		return alias
+	end
+	return clsidOrAlias
+end
+
+--- Build a pylon entry.
+-- @param clsidOrAlias CLSID or alias name
+-- @param settings optional settings table
+-- @return pylon entry table
+function Template.pylon(clsidOrAlias, settings)
+	if type(clsidOrAlias) ~= "string" then
+		error("invalid CLSID or alias: " ..
+			tostring(clsidOrAlias))
+	end
+	local entry = {
+		CLSID = resolvePayloadAlias(clsidOrAlias),
+	}
+	if type(settings) == "table" then
+		entry.settings = mytable.deepCopy(settings)
+	end
+	return entry
+end
+
+local payloadFields = {
+	"ammo_type", "chaff", "flare", "fuel", "gun",
+}
+
+local payloadConsumed = {
+	ammo_type = true,
+	chaff = true,
+	flare = true,
+	fuel = true,
+	gun = true,
+	pylons = true,
+}
+
+local function normalizePylons(pylons, optsPylons)
+	for k, v in pairs(optsPylons or {}) do
+		local key = tonumber(k)
+		if key == nil then
+			key = k
+		end
+		if type(v) == "string" then
+			local entry = {
+				CLSID = resolvePayloadAlias(v),
+			}
+			if type(key) == "number" then
+				entry.num = key
+			end
+			pylons[key] = entry
+		elseif type(v) == "table" then
+			if type(v.CLSID) ~= "string" then
+				error("pylon entry missing CLSID")
+			end
+			local entry = mytable.deepCopy(v)
+			entry.CLSID = resolvePayloadAlias(entry.CLSID)
+			if entry.num == nil and type(key) == "number" then
+				entry.num = key
+			end
+			pylons[key] = entry
+		else
+			error("invalid pylon entry")
+		end
+	end
+end
+
+--- Build a payload table.
+-- @param opts payload options
+-- @return payload table
+function Template.payload(opts)
+	opts = opts or {}
+	local result = {}
+	for _, field in ipairs(payloadFields) do
+		if opts[field] ~= nil then
+			result[field] = opts[field]
+		end
+	end
+	for k, v in pairs(opts) do
+		if not payloadConsumed[k] then
+			result[k] = v
+		end
+	end
+	if type(opts.pylons) == "table" then
+		local pylons = {}
+		normalizePylons(pylons, opts.pylons)
+		result.pylons = pylons
+	end
+	return result
 end
 
 return Template

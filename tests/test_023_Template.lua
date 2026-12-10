@@ -290,3 +290,109 @@ describe("spawn", function()
 		assert.is_true(c._uncontrolled)
 	end)
 end)
+
+describe("static group", function()
+	local captured
+	before_each(function()
+		stubCoalition()
+		captured = {}
+		stub(coalition, "addStaticObject").invokes(function(country, data)
+			table.insert(captured, { country = country, data = data })
+			return "STATIC"
+		end)
+	end)
+
+	test("spawns all statics", function()
+		local t = Template.staticGroup(1, {
+			{ name = "A", _type = "Ammo dump", x = 1, y = 2 },
+			{ name = "B", _type = "Ammo dump", x = 3, y = 4 },
+		})
+		local res = t:spawn()
+		assert.is.equal(2, #captured)
+		assert.is.equal(2, #res)
+		assert.is.equal("A", captured[1].data.name)
+		assert.is.equal("B", captured[2].data.name)
+	end)
+
+	test("transform applies to all", function()
+		local t = Template.staticGroup(1, {
+			{ name = "A", _type = "Ammo dump", x = 0, y = 0 },
+			{ name = "B", _type = "Ammo dump", x = 10, y = 0 },
+		})
+		t:spawn({ rotation = math.pi / 2,
+			position = { x = 100, y = 200 } })
+		assert.is.equal(100, captured[1].data.x)
+		assert.is.equal(200, captured[1].data.y)
+		assert.is.equal(100, captured[2].data.x)
+		assert.is.equal(210, captured[2].data.y)
+	end)
+
+	test("unique names distinct", function()
+		local t = Template.staticGroup(1, {
+			{ name = "A", _type = "Ammo dump", x = 0, y = 0 },
+			{ name = "B", _type = "Ammo dump", x = 0, y = 0 },
+		}, { uniqueNames = true })
+		t:spawn()
+		assert.is_not_nil(string.match(captured[1].data.name,
+			"^A_red_%d+$"))
+		assert.is_not_nil(string.match(captured[2].data.name,
+			"^B_red_%d+$"))
+	end)
+
+	test("clone is independent", function()
+		local t = Template.staticGroup(1, {
+			{ name = "A", _type = "Ammo dump", x = 0, y = 0 },
+		})
+		local c = t:clone()
+		c.statics[1].name = "CHANGED"
+		assert.is.equal("A", t.statics[1].name)
+	end)
+end)
+
+describe("payload helpers", function()
+	before_each(function()
+		stubDesc()
+	end)
+
+	test("pylon and payload normalization", function()
+		Template.registerPayloadAlias("AIM-9X", "{AIM-9X}")
+		local p = Template.pylon("AIM-9X", { foo = 1 })
+		assert.is.equal("{AIM-9X}", p.CLSID)
+		assert.is.equal(1, p.settings.foo)
+
+		local payload = Template.payload({
+			fuel = 1000,
+			gun = 50,
+			pylons = {
+				[2] = "{Mk82}",
+				[3] = Template.pylon("{GBU-12}"),
+			},
+		})
+		assert.is.equal(1000, payload.fuel)
+		assert.is.equal(50, payload.gun)
+		assert.is.equal(2, payload.pylons[2].num)
+		assert.is.equal("{Mk82}", payload.pylons[2].CLSID)
+		assert.is.equal(3, payload.pylons[3].num)
+		assert.is.equal("{GBU-12}", payload.pylons[3].CLSID)
+	end)
+
+	test("pylon unknown string is CLSID", function()
+		local p = Template.pylon("{UNKNOWN}")
+		assert.is.equal("{UNKNOWN}", p.CLSID)
+	end)
+
+	test("invalid pylon errors", function()
+		assert.has_error(function()
+			Template.payload({ pylons = { [1] = 123 } })
+		end)
+		assert.has_error(function()
+			Template.payload({ pylons = { [1] = { foo = 1 } } })
+		end)
+	end)
+
+	test("aircraft embeds payload", function()
+		local pl = Template.payload({ fuel = 10 })
+		local u = Template.aircraft("u", "A-10C", 0, 0, { payload = pl })
+		assert.is.equal(10, u.payload.fuel)
+	end)
+end)
