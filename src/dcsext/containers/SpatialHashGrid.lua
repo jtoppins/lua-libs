@@ -10,7 +10,7 @@ local P1 = 73856093
 local P2 = 83492791
 
 local function createTuple(x, y)
-	return dcsext.vector.Vec2.new(x, y)
+	return { x = x, y = y, }
 end
 
 local Object = class("HashGridObject")
@@ -88,8 +88,10 @@ end
 function SpatialHashGrid:update(object)
 	local bounds = self:_getBounds(object.position, object.radius)
 
-	if object._cells.min == bounds.min and
-	   object._cells.max == bounds.max then
+	if object._cells.min.x == bounds.min.x and
+	   object._cells.min.y == bounds.min.y and
+	   object._cells.max.x == bounds.max.x and
+	   object._cells.max.y == bounds.max.y then
 		return
 	end
 

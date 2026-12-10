@@ -3,6 +3,7 @@
 --- Class - creates tables that emulate properties of a class.
 
 local mytable = require("dcsext.table")
+local next = next
 
 --- Create a table object that emulates properties of a class.
 -- The returned class table is instantiated by calling it,
@@ -55,14 +56,25 @@ local function class(name, base, ...)
 		-- allow new object to be created directly,
 		-- example: o = Object()
 		__call = function(cls, ...)
-			local c = mytable.shallowCopy(cls)
-			c._props = mytable.deepCopy(newcls._props)
-			c.__mt = nil
-			if cls.__mt ~= nil then
-				setmetatable(c, cls.__mt)
+			local c = {}
+			for k, v in next, cls, nil do
+				if k ~= "_props" and k ~= "__mt" then
+					c[k] = v
+				end
 			end
-			if type(c.__init) == "function" then
-				c.__init(c, ...)
+			if newcls._props ~= nil and
+			   next(newcls._props) ~= nil then
+				c._props = mytable.deepCopy(newcls._props)
+			else
+				c._props = {}
+			end
+			local mt = cls.__mt
+			if mt ~= nil then
+				setmetatable(c, mt)
+			end
+			local init = c.__init
+			if type(init) == "function" then
+				init(c, ...)
 			end
 			return c
 		end,
@@ -73,7 +85,7 @@ local function class(name, base, ...)
 	}
 
 	-- property definitions (value, set, setAfter) stored here
-	newcls._props = newcls._props or {}
+	newcls._props = mytable.shallowCopy(newcls._props or {})
 
 	--- Return the base class this class inherits from.
 	-- @return the base class table or nil if the class has no base
