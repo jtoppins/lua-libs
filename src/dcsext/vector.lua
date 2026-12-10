@@ -32,57 +32,57 @@ end
 
 -- Unitary minus
 function Vec2.__mt.__unm(self)
-	local v = {}
-	v.x = -self.x
-	v.y = -self.y
-	return Vec2(v)
+	local r = Vec2()
+	r.x = -self.x
+	r.y = -self.y
+	return r
 end
 
 -- Vector addition.
 function Vec2.__mt.__add(self, rhs)
 	assert(type(rhs) == "table" and rhs.x ~= nil and rhs.y ~= nil,
 		"value error: illegal addition rhs not a 2D vector")
-	local v = {}
-	v.x = self.x + rhs.x
-	v.y = self.y + rhs.y
-	return Vec2(v)
+	local r = Vec2()
+	r.x = self.x + rhs.x
+	r.y = self.y + rhs.y
+	return r
 end
 
 -- Vector subtraction.
 function Vec2.__mt.__sub(self, rhs)
 	assert(type(rhs) == "table" and rhs.x ~= nil and rhs.y ~= nil,
 		"value error: illegal subtraction rhs not a 2D vector")
-	local v = {}
-	v.x = self.x - rhs.x
-	v.y = self.y - rhs.y
-	return Vec2(v)
+	local r = Vec2()
+	r.x = self.x - rhs.x
+	r.y = self.y - rhs.y
+	return r
 end
 
 -- Scalar multiplication.
 function Vec2.__mt.__mul(self, s)
-	local v = {}
+	local r = Vec2()
 
 	if type(self) == "number" and type(s) == "table" then
-		v.x = self * s.x
-		v.y = self * s.y
+		r.x = self * s.x
+		r.y = self * s.y
 	elseif type(self) == "table" and type(s) == "number" then
-		v.x = self.x * s
-		v.y = self.y * s
+		r.x = self.x * s
+		r.y = self.y * s
 	else
 		return nil
 	end
 
-	return Vec2(v)
+	return r
 end
 
 -- Scalar division
 function Vec2.__mt.__div(self, rhs)
 	assert(type(rhs) == "number",
 		"value error: illegal division rhs not a number")
-	local v = {}
-	v.x = self.x / rhs
-	v.y = self.y / rhs
-	return Vec2(v)
+	local r = Vec2()
+	r.x = self.x / rhs
+	r.y = self.y / rhs
+	return r
 end
 
 -- Cross product '^'
@@ -99,12 +99,16 @@ end
 --     the constructor will select the correct fields to convert to
 --     a normal 2d object based on some DCS particulars.
 function Vec2:__init(obj)
-	obj = obj or {x = 0, y = 0}
-	self.x = obj.x or 0
-	if obj.z then
-		self.y = obj.z
+	if obj == nil then
+		self.x = 0
+		self.y = 0
 	else
-		self.y = obj.y or 0
+		self.x = obj.x or 0
+		if obj.z then
+			self.y = obj.z
+		else
+			self.y = obj.y or 0
+		end
 	end
 	self.new = nil
 end
@@ -115,8 +119,10 @@ end
 -- @param x coordinate x (nil defaults to 0)
 -- @param y coordinate y (nil defaults to 0)
 function Vec2.new(x, y)
-	local t = { ["x"] = x, ["y"] = y, }
-	return Vec2(t)
+	local r = Vec2()
+	r.x = x or 0
+	r.y = y or 0
+	return r
 end
 
 --- Reset the current Vec2 to the specified x & y values.
@@ -145,10 +151,10 @@ Vec2.length = Vec2.magnitude
 -- @param dx offset along x (optional)
 -- @param dy offset along y (optional)
 function Vec2:translate(dx, dy)
-	local v = {}
-	v.x = self.x + (dx or 0)
-	v.y = self.y + (dy or 0)
-	return Vec2(v)
+	local r = Vec2()
+	r.x = self.x + (dx or 0)
+	r.y = self.y + (dy or 0)
+	return r
 end
 
 --- Rotate the 2D vector. Using standard right-hand rule rotation,
@@ -157,10 +163,10 @@ end
 function Vec2:rotate(theta)
 	local sint = math.sin(theta)
 	local cost = math.cos(theta)
-	local v = {}
-	v.x = self.x * cost - self.y * sint
-	v.y = self.x * sint + self.y * cost
-	return Vec2(v)
+	local r = Vec2()
+	r.x = self.x * cost - self.y * sint
+	r.y = self.x * sint + self.y * cost
+	return r
 end
 
 --- 3D Vector Math
@@ -182,11 +188,11 @@ end
 
 -- Unitary minus
 function Vec3.__mt.__unm(self)
-	local v = {}
-	v.x = -self.x
-	v.y = -self.y
-	v.z = -self.z
-	return Vec3(v)
+	local r = Vec3()
+	r.x = -self.x
+	r.y = -self.y
+	r.z = -self.z
+	return r
 end
 
 -- Vector addition.
@@ -194,11 +200,11 @@ function Vec3.__mt.__add(self, rhs)
 	assert((type(rhs) == "table") and rhs.x ~= nil and
 		rhs.y ~= nil and rhs.z ~= nil,
 		"value error: illegal addition rhs not a 3D vector")
-	local v = {}
-	v.x = self.x + rhs.x
-	v.y = self.y + rhs.y
-	v.z = self.z + rhs.z
-	return Vec3(v)
+	local r = Vec3()
+	r.x = self.x + rhs.x
+	r.y = self.y + rhs.y
+	r.z = self.z + rhs.z
+	return r
 end
 
 -- Vector subtraction.
@@ -206,41 +212,41 @@ function Vec3.__mt.__sub(self, rhs)
 	assert((type(rhs) == "table") and rhs.x ~= nil and
 		rhs.y ~= nil and rhs.z ~= nil,
 		"value error: illegal subtraction rhs not a 3D vector")
-	local v = {}
-	v.x = self.x - rhs.x
-	v.y = self.y - rhs.y
-	v.z = self.z - rhs.z
-	return Vec3(v)
+	local r = Vec3()
+	r.x = self.x - rhs.x
+	r.y = self.y - rhs.y
+	r.z = self.z - rhs.z
+	return r
 end
 
 -- Scalar multiplication.
 function Vec3.__mt.__mul(self, s)
-	local v = {}
+	local r = Vec3()
 
 	if type(self) == "number" and type(s) == "table" then
-		v.x = self * s.x
-		v.y = self * s.y
-		v.z = self * s.z
+		r.x = self * s.x
+		r.y = self * s.y
+		r.z = self * s.z
 	elseif type(self) == "table" and type(s) == "number" then
-		v.x = self.x * s
-		v.y = self.y * s
-		v.z = self.z * s
+		r.x = self.x * s
+		r.y = self.y * s
+		r.z = self.z * s
 	else
 		return nil
 	end
 
-	return Vec3(v)
+	return r
 end
 
 -- Scalar division
 function Vec3.__mt.__div(self, rhs)
 	assert(type(rhs) == "number",
 		"value error: illegal division rhs not a number")
-	local v = {}
-	v.x = self.x / rhs
-	v.y = self.y / rhs
-	v.z = self.z / rhs
-	return Vec3(v)
+	local r = Vec3()
+	r.x = self.x / rhs
+	r.y = self.y / rhs
+	r.z = self.z / rhs
+	return r
 end
 
 -- Cross product '^'
@@ -248,11 +254,11 @@ function Vec3.__mt.__pow(self, rhs)
 	assert((type(rhs) == "table") and rhs.x ~= nil and
 		rhs.y ~= nil and rhs.z ~= nil,
 		"value error: illegal cross-product rhs not a 3D vector")
-	local v = {}
-	v.x = self.y * rhs.z - self.z * rhs.y
-	v.y = self.z * rhs.x - self.x * rhs.z
-	v.z = self.x * rhs.y - self.y * rhs.x
-	return Vec3(v)
+	local r = Vec3()
+	r.x = self.y * rhs.z - self.z * rhs.y
+	r.y = self.z * rhs.x - self.x * rhs.z
+	r.z = self.x * rhs.y - self.y * rhs.x
+	return r
 end
 
 --- Constructor. Create Vec3 object from `obj`. The constructor never
@@ -262,15 +268,20 @@ end
 --     the constructor will select the correct fields to convert to
 --     a normal 3d object based on some DCS particulars.
 function Vec3:__init(obj)
-	obj = obj or {x = 0, y = 0, z = 0}
-	self.x = obj.x or 0
-
-	if obj.z then
-		self.y = obj.y or 0
-		self.z = obj.z
+	if obj == nil then
+		self.x = 0
+		self.y = 0
+		self.z = 0
 	else
-		self.y = obj.alt or 0
-		self.z = obj.y or 0
+		self.x = obj.x or 0
+
+		if obj.z then
+			self.y = obj.y or 0
+			self.z = obj.z
+		else
+			self.y = obj.alt or 0
+			self.z = obj.y or 0
+		end
 	end
 	self.new = nil
 end
@@ -282,8 +293,11 @@ end
 -- @param y coordinate y (nil defaults to 0)
 -- @param z coordinate z (nil defaults to 0)
 function Vec3.new(x, y, z)
-	local t = { ["x"] = x or 0, ["y"] = y or 0, ["z"] = z or 0, }
-	return Vec3(t)
+	local r = Vec3()
+	r.x = x or 0
+	r.y = y or 0
+	r.z = z or 0
+	return r
 end
 
 --- Reset the current Vec3 to the specified x, y, & z values.
@@ -316,11 +330,11 @@ Vec3.length = Vec3.magnitude
 -- @param dy offset along y (optional)
 -- @param dz offset along z (optional)
 function Vec3:translate(dx, dy, dz)
-	local v = {}
-	v.x = self.x + (dx or 0)
-	v.y = self.y + (dy or 0)
-	v.z = self.z + (dz or 0)
-	return Vec3(v)
+	local r = Vec3()
+	r.x = self.x + (dx or 0)
+	r.y = self.y + (dy or 0)
+	r.z = self.z + (dz or 0)
+	return r
 end
 
 --- Rotate Vec3 about the Z axis.
@@ -328,11 +342,11 @@ end
 function Vec3:rotZ(theta)
 	local sint = math.sin(theta)
 	local cost = math.cos(theta)
-	local v = {}
-	v.x = self.x * cost - self.y * sint
-	v.y = self.x * sint + self.y * cost
-	v.z = self.z
-	return Vec3(v)
+	local r = Vec3()
+	r.x = self.x * cost - self.y * sint
+	r.y = self.x * sint + self.y * cost
+	r.z = self.z
+	return r
 end
 
 --- Alias to rotZ so the same API exists for Vec2 & Vec3 classes.
@@ -343,11 +357,11 @@ Vec3.rotate = Vec3.rotZ
 function Vec3:rotX(theta)
 	local sint = math.sin(theta)
 	local cost = math.cos(theta)
-	local v = {}
-	v.x = self.x
-	v.y = self.y * cost - self.z * sint
-	v.z = self.y * sint + self.z * cost
-	return Vec3(v)
+	local r = Vec3()
+	r.x = self.x
+	r.y = self.y * cost - self.z * sint
+	r.z = self.y * sint + self.z * cost
+	return r
 end
 
 --- Rotate Vec3 about the Y axis.
@@ -355,11 +369,11 @@ end
 function Vec3:rotY(theta)
 	local sint = math.sin(theta)
 	local cost = math.cos(theta)
-	local v = {}
-	v.x = self.z * sint + self.x * cost
-	v.y = self.y
-	v.z = self.z * cost - self.x * sint
-	return Vec3(v)
+	local r = Vec3()
+	r.x = self.z * sint + self.x * cost
+	r.y = self.y
+	r.z = self.z * cost - self.x * sint
+	return r
 end
 
 --- Rotate Vec3 about an arbitrary axis using Rodrigues' rotation

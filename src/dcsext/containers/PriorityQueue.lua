@@ -64,7 +64,7 @@ local PriorityQueue = {
 		-- @function PriorityQueue:empty
 		-- @return bool, true when the queue is empty
 		empty = function(self)
-			if next(self) == nil then
+			if #self == 0 then
 				return true
 			end
 			return false

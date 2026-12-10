@@ -5,6 +5,7 @@
 -- object instance.
 
 local mytable = require("dcsext.table")
+local vector = require("dcsext.vector")
 local MARKID_START = 500
 local curMarkID    = MARKID_START
 
@@ -16,6 +17,10 @@ local enemymap = {
 	[coalition.side.BLUE]    = coalition.side.RED,
 	[coalition.side.RED]     = coalition.side.BLUE,
 }
+
+--- Shared unit-axis vectors used by the attitude helpers.
+local VEC_X = vector.Vec3.new(1, 0, 0)
+local VEC_Y = vector.Vec3.new(0, 1, 0)
 
 --- Get the enemy of `side`.
 -- @param side coalition we want the enemy of
@@ -184,9 +189,8 @@ end
 -- @param unitpos the table of vectors returned by Unit:getPosition()
 -- @return number in radians [-pi, pi]. Right roll positive.
 function _t.unit.getRoll(unitpos)
-	local Y = dcsext.vector.Vec3.new(0, 1, 0)
-	local normal = dcsext.vector.Vec3(unitpos.x) ^ Y
-	local roll = dcsext.vector.angle(dcsext.vector.Vec3(unitpos.z), normal)
+	local normal = vector.Vec3(unitpos.x) ^ VEC_Y
+	local roll = vector.angle(vector.Vec3(unitpos.z), normal)
 
 	-- For right roll, y component is negative.
 	if unitpos.z.y > 0 then
@@ -200,21 +204,20 @@ end
 -- @param unitvel the vector returned by Unit:getVelocity()
 -- @return number in radians [-pi, pi], right yaw is positive
 function _t.unit.getYaw(unitpos, unitvel)
-	unitvel = dcsext.vector.Vec3(unitvel)
+	unitvel = vector.Vec3(unitvel)
 
 	if unitvel:magnitude() == 0 then
 		return 0
 	end
 
-	local X = dcsext.vector.Vec3.new(1, 0, 0)
 	local axialvel = {}
 
 	-- transform velocity components in direction of aircraft axes.
-	axialvel.x = dcsext.vector.dot(dcsext.vector.Vec3(unitpos.x), unitvel)
-	axialvel.z = dcsext.vector.dot(dcsext.vector.Vec3(unitpos.z), unitvel)
+	axialvel.x = vector.dot(vector.Vec3(unitpos.x), unitvel)
+	axialvel.z = vector.dot(vector.Vec3(unitpos.z), unitvel)
 
-	local AxialXZ = dcsext.vector.Vec3.new(axialvel.x, 0, axialvel.z)
-	local yaw = dcsext.vector.angle(X, AxialXZ)
+	local AxialXZ = vector.Vec3.new(axialvel.x, 0, axialvel.z)
+	local yaw = vector.angle(VEC_X, AxialXZ)
 
 	if axialvel.z > 0 then
 		yaw = -yaw
@@ -227,21 +230,20 @@ end
 -- @param unitvel the vector returned by Unit:getVelocity()
 -- @return number in radians [-pi, pi]
 function _t.unit.getAoA(unitpos, unitvel)
-	unitvel = dcsext.vector.Vec3(unitvel)
+	unitvel = vector.Vec3(unitvel)
 
 	if unitvel:magnitude() == 0 then
 		return 0
 	end
 
-	local X = dcsext.vector.Vec3.new(1, 0, 0)
 	local axialvel = {}
 
 	-- transform velocity components in direction of aircraft axes.
-	axialvel.x = dcsext.vector.dot(dcsext.vector.Vec3(unitpos.x), unitvel)
-	axialvel.y = dcsext.vector.dot(dcsext.vector.Vec3(unitpos.y), unitvel)
+	axialvel.x = vector.dot(vector.Vec3(unitpos.x), unitvel)
+	axialvel.y = vector.dot(vector.Vec3(unitpos.y), unitvel)
 
-	local AxialXY = dcsext.vector.Vec3.new(axialvel.x, axialvel.y, 0)
-	local aoa = dcsext.vector.angle(X, AxialXY)
+	local AxialXY = vector.Vec3.new(axialvel.x, axialvel.y, 0)
+	local aoa = vector.angle(VEC_X, AxialXY)
 
 	if axialvel.y > 0 then
 		aoa = -aoa
@@ -254,7 +256,7 @@ end
 -- @param unitvel the vector returned by Unit:getVelocity()
 -- @return number in radians [-pi/2, pi/2], positive nose up
 function _t.unit.getClimbAngle(unitvel)
-	unitvel = dcsext.vector.Vec3(unitvel)
+	unitvel = vector.Vec3(unitvel)
 	local mag = unitvel:magnitude()
 
 	if mag == 0 then
@@ -304,8 +306,8 @@ end
 function _t.unit.CAStoGS(cas, pointA, pointB)
 	local temp, pressure, windvel, midpoint, rho, tas, gs, eas
 
-	pointA = dcsext.vector.Vec3(pointA)
-	pointB = dcsext.vector.Vec3(pointB)
+	pointA = vector.Vec3(pointA)
+	pointB = vector.Vec3(pointB)
 	midpoint = (pointA + pointB) / 2
 	windvel = atmosphere.getWind(midpoint:get())
 	temp, pressure = atmosphere.getTemperatureAndPressure(midpoint:get())
@@ -313,7 +315,7 @@ function _t.unit.CAStoGS(cas, pointA, pointB)
 
 	eas = _t.unit.getEAS(cas, pressure)
 	tas = eas / math.sqrt(rho / rho0)
-	tas = tas * dcsext.vector.unitvec(pointB - pointA)
+	tas = tas * vector.unitvec(pointB - pointA)
 	gs = tas + windvel
 
 	return gs:magnitude()

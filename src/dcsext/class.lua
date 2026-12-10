@@ -3,6 +3,7 @@
 --- Class - creates tables that emulate properties of a class.
 
 local mytable = require("dcsext.table")
+local next = next
 
 --- Create a table object that emulates properties of a class.
 -- The returned class table is instantiated by calling it,
@@ -84,7 +85,7 @@ local function class(name, base, ...)
 	}
 
 	-- property definitions (value, set, setAfter) stored here
-	newcls._props = newcls._props or {}
+	newcls._props = mytable.shallowCopy(newcls._props or {})
 
 	--- Return the base class this class inherits from.
 	-- @return the base class table or nil if the class has no base

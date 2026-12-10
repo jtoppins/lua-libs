@@ -21,7 +21,8 @@ local ANYHANDLE = {}
 local Property = class("world-property")
 
 function Property.__mt.__eq(self, other)
-	return self.id == other.id and (self.value == other.value or
+	return type(other) == "table" and self.id == other.id and
+		(self.value == other.value or
 		self.value == ANYHANDLE or other.value == ANYHANDLE)
 end
 

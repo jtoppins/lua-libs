@@ -99,7 +99,10 @@ end
 -- @param point The point to test inside circle as a Vec2
 -- @return True if point is inside the circle, false otherwise
 function _t.isPointInCircle(center, radius, point)
-	return dcsext.vector.distance(center, point) < radius
+	local dx = (point.x or 0) - (center.x or 0)
+	local dy = (point.y or 0) - (center.y or 0)
+	local dz = (point.z or 0) - (center.z or 0)
+	return dx * dx + dy * dy + dz * dz < radius * radius
 end
 
 --- Returns a random Vec2 uniformly distributed in circle of a given
