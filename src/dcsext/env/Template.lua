@@ -1,0 +1,538 @@
+-- SPDX-License-Identifier: LGPL-3.0
+
+--- Template - a single spawnable unit group or static object definition.
+-- Wraps one DCS spawn template (`countryid`, `category`, `data`) and adds
+-- cloning, transformation, unique naming, route attachment and spawning.
+
+local class = require("dcsext.class")
+local mytable = require("dcsext.table")
+
+local Template = class("Template")
+
+local spawnCounter = 0
+
+local KNOT = 1852 / 3600
+local AIRCRAFT_SPEED = 250 * KNOT
+local AIRCRAFT_SPEED_AB = 350 * KNOT
+local HELO_SPEED = 80 * KNOT
+local AIRCRAFT_ALT = 10000 * 0.3048
+local HELO_ALT = 1000 * 0.3048
+
+local consumedOpts = {
+	name = true,
+	type = true,
+	x = true,
+	y = true,
+	alt = true,
+	speed = true,
+	heading = true,
+	skill = true,
+	extra = true,
+}
+
+local function nextCounter()
+	spawnCounter = spawnCounter + 1
+	return spawnCounter
+end
+
+local function isStaticCategory(category)
+	return category == Unit.Category.STRUCTURE
+end
+
+local function applyOpts(unit, opts)
+	opts = opts or {}
+	if type(opts.extra) == "table" then
+		for k, v in pairs(opts.extra) do
+			unit[k] = v
+		end
+	end
+	for k, v in pairs(opts) do
+		if not consumedOpts[k] then
+			unit[k] = v
+		end
+	end
+end
+
+local function sideToken(countryid)
+	local side
+	local gcc = coalition.getCountryCoalition
+	if gcc ~= nil then
+		local ok, res = pcall(gcc, countryid)
+		if ok then
+			side = res
+		end
+	end
+	local gcs = dcsext.world.getCoalitionString
+	if side ~= nil and gcs ~= nil then
+		local ok, str = pcall(gcs, side)
+		if ok and str ~= nil then
+			return str
+		end
+	end
+	return tostring(countryid)
+end
+
+local function originOf(data)
+	if type(data.units) == "table" and #data.units > 0 then
+		local u = data.units[1]
+		return u.x or 0, u.y or 0
+	end
+	return data.x or 0, data.y or 0
+end
+
+local function rotatePoint(px, py, ox, oy, sinv, cosv)
+	local dx = px - ox
+	local dy = py - oy
+	return ox + dx * cosv - dy * sinv,
+	       oy + dx * sinv + dy * cosv
+end
+
+local function transformStatic(data, baseX, baseY, newX, newY,
+		rotation, heading)
+	local sinv = math.sin(rotation)
+	local cosv = math.cos(rotation)
+	local rx, ry = rotatePoint(data.x or 0, data.y or 0,
+		baseX, baseY, sinv, cosv)
+	data.x = rx + (newX - baseX)
+	data.y = ry + (newY - baseY)
+	if heading ~= nil then
+		data.heading = heading
+	elseif data.heading ~= nil then
+		data.heading = data.heading + rotation
+	end
+end
+
+local function transformGroup(data, baseX, baseY, newX, newY,
+		rotation, heading)
+	local sinv = math.sin(rotation)
+	local cosv = math.cos(rotation)
+	local gx = data.x or 0
+	local gy = data.y or 0
+	local rx, ry = rotatePoint(gx, gy, baseX, baseY, sinv, cosv)
+	data.x = rx + (newX - baseX)
+	data.y = ry + (newY - baseY)
+	if type(data.units) == "table" then
+		for _, u in ipairs(data.units) do
+			local ux = u.x or 0
+			local uy = u.y or 0
+			local rux, ruy = rotatePoint(ux, uy, baseX,
+				baseY, sinv, cosv)
+			u.x = rux + (newX - baseX)
+			u.y = ruy + (newY - baseY)
+			if heading ~= nil then
+				u.heading = heading
+			elseif u.heading ~= nil then
+				u.heading = u.heading + rotation
+			end
+		end
+	end
+end
+
+local function applyUniqueNames(data, countryid, id)
+	local base = data.name or "Group"
+	local token = sideToken(countryid)
+	data.name = string.format("%s_%s_%d", base, token, id)
+	if type(data.units) == "table" then
+		for i, u in ipairs(data.units) do
+			u.name = string.format("%s_%s_%d:%d",
+				base, token, id, i)
+		end
+	end
+end
+
+local function applyAlt(data, alt)
+	if alt == nil then
+		return
+	end
+	if type(data.units) == "table" then
+		for _, u in ipairs(data.units) do
+			u.alt = alt
+		end
+	end
+end
+
+local function applyUncontrolled(data, value)
+	if value == nil then
+		return
+	end
+	data.uncontrolled = value
+end
+
+local function applyRoute(data, route)
+	if route == nil then
+		return
+	end
+	local tasktbl = route:get()
+	if type(tasktbl) == "table" and
+	   type(tasktbl.params) == "table" and
+	   type(tasktbl.params.route) == "table" then
+		data.route = mytable.deepCopy(tasktbl.params.route)
+	end
+end
+
+local function parseInitArgs(arg1, arg2, arg3, arg4)
+	if type(arg1) ~= "table" then
+		return arg1, arg2, arg3, arg4 or {}
+	end
+	if arg1.data ~= nil or arg1.countryid ~= nil or
+	   arg1.category ~= nil then
+		return arg1.countryid, arg1.category, arg1.data, arg1
+	end
+	return nil, nil, nil, arg1
+end
+
+--- Constructor.
+-- @param ... countryid, category, data and opts, or a single opts table
+function Template:__init(...)
+	local countryid, category, data, opts =
+		parseInitArgs(...)
+	opts = opts or {}
+	self.countryid = opts.countryid or countryid
+	self.category = opts.category or category
+	self.data = mytable.deepCopy(opts.data or data or {})
+	self.uniqueNames = (opts.uniqueNames == true)
+	self.route = opts.route
+	self._uncontrolled = opts.uncontrolled
+
+	if opts.name ~= nil and type(self.data) == "table" then
+		self.data.name = opts.name
+	end
+end
+
+--- Create a group template.
+-- @param countryid country id
+-- @param groupData group definition table
+-- @param opts optional overrides
+-- @return Template instance
+function Template.group(countryid, groupData, opts)
+	opts = opts or {}
+	local category = opts.category
+	if category == nil and type(groupData) == "table" and
+	   type(groupData.units) == "table" and
+	   #groupData.units > 0 then
+		local desc = Unit.getDescByName(groupData.units[1].type)
+		if desc == nil then
+			error("invalid unit type: " ..
+				tostring(groupData.units[1].type))
+		end
+		category = desc.category
+	end
+	if category == nil then
+		error("unable to determine group category")
+	end
+	return Template(countryid, category, groupData, opts)
+end
+
+--- Create a static object template.
+-- @param countryid country id
+-- @param staticData static object definition table
+-- @param opts optional overrides
+-- @return Template instance
+function Template.static(countryid, staticData, opts)
+	opts = opts or {}
+	local category = opts.category or Unit.Category.STRUCTURE
+	return Template(countryid, category, staticData, opts)
+end
+
+--- Wrap a mission group table.
+-- @param grptbl mission group table
+-- @param opts optional overrides
+-- @return Template instance
+function Template.fromMissionGroup(grptbl, opts)
+	opts = opts or {}
+	return Template(grptbl.countryid, grptbl.category,
+		grptbl.data, opts)
+end
+
+--- Append a unit definition.
+-- @param unitDef unit definition table
+function Template:addUnit(unitDef)
+	if type(self.data) ~= "table" then
+		self.data = {}
+	end
+	if type(self.data.units) ~= "table" then
+		self.data.units = {}
+	end
+	table.insert(self.data.units,
+		mytable.shallowCopy(unitDef or {}))
+end
+
+--- Append multiple unit definitions.
+-- @param unitDefs array of unit definition tables
+function Template:addUnits(unitDefs)
+	if type(unitDefs) ~= "table" then
+		return
+	end
+	for _, u in ipairs(unitDefs) do
+		self:addUnit(u)
+	end
+end
+
+--- Build and append a generic unit definition.
+-- @param name unit name
+-- @param unitType DCS unit type string
+-- @param x horizontal coordinate
+-- @param y horizontal coordinate
+-- @param opts optional overrides
+function Template:newUnit(name, unitType, x, y, opts)
+	opts = opts or {}
+	local desc = Unit.getDescByName(unitType)
+	if desc == nil then
+		error("invalid unit type: " .. tostring(unitType))
+	end
+	local builder = Template.ground
+	if desc.category == Unit.Category.AIRPLANE then
+		builder = Template.aircraft
+	elseif desc.category == Unit.Category.HELICOPTER then
+		builder = Template.helicopter
+	elseif desc.category == Unit.Category.SHIP then
+		builder = Template.ship
+	end
+	self:addUnit(builder(name, unitType, x, y, opts))
+end
+
+--- Attach a route.
+-- @param route dcsext.ai.Route instance
+function Template:setRoute(route)
+	self.route = route
+end
+
+--- Return the attached route.
+-- @return route or nil
+function Template:getRoute()
+	return self.route
+end
+
+--- Clear the attached route.
+function Template:clearRoute()
+	self.route = nil
+end
+
+--- Set the uncontrolled flag for aircraft units.
+-- @param value boolean or nil
+function Template:uncontrolled(value)
+	self._uncontrolled = value
+end
+
+--- Deep-copy this template.
+-- @return Template instance
+function Template:clone()
+	local route = self.route
+	if route ~= nil and type(route.clone) == "function" then
+		route = route:clone()
+	end
+	return Template(self.countryid, self.category, self.data, {
+		uniqueNames = self.uniqueNames,
+		route = route,
+		uncontrolled = self._uncontrolled,
+	})
+end
+
+local function applyUniqueIfNeeded(data, countryid, opts, self)
+	local unique = opts.uniqueNames
+	if unique == nil then
+		unique = self.uniqueNames
+	end
+	if unique then
+		applyUniqueNames(data, countryid, nextCounter())
+	end
+end
+
+local function resolveOrigin(self, opts)
+	local baseX, baseY = originOf(self.data or {})
+	local newX, newY = baseX, baseY
+	local pos = opts.position or opts.point or opts.at
+	if pos ~= nil then
+		newX = pos.x
+		newY = pos.y
+	end
+	return baseX, baseY, newX, newY
+end
+
+local function applyGroupSpawnOptions(self, data, opts)
+	local alt = opts.alt
+	if alt ~= nil then
+		applyAlt(data, alt)
+	end
+	local unc = opts.uncontrolled
+	if unc == nil then
+		unc = self._uncontrolled
+	end
+	applyUncontrolled(data, unc)
+	local route = opts.route
+	if route == nil then
+		route = self.route
+	end
+	applyRoute(data, route)
+end
+
+--- Spawn the template into the world.
+-- @param opts spawn overrides
+-- @return spawned DCS object or nil
+function Template:spawn(opts)
+	opts = opts or {}
+	local countryid = opts.countryid or self.countryid
+	local category = opts.category or self.category
+	local data = mytable.deepCopy(self.data or {})
+	local isStatic = isStaticCategory(category)
+
+	if opts.name ~= nil then
+		data.name = opts.name
+	end
+
+	applyUniqueIfNeeded(data, countryid, opts, self)
+
+	local baseOriginX, baseOriginY, newOriginX, newOriginY =
+		resolveOrigin(self, opts)
+
+	local rotation = opts.rotation or 0
+	local heading = opts.heading
+
+	if isStatic then
+		transformStatic(data, baseOriginX, baseOriginY,
+			newOriginX, newOriginY, rotation, heading)
+	else
+		transformGroup(data, baseOriginX, baseOriginY,
+			newOriginX, newOriginY, rotation, heading)
+	end
+
+	if not isStatic then
+		applyGroupSpawnOptions(self, data, opts)
+	end
+
+	local tpl = {
+		countryid = countryid,
+		category = category,
+		data = data,
+	}
+	return dcsext.world.spawn(tpl)
+end
+
+--- Build a generic unit definition.
+-- @param name unit name
+-- @param unitType DCS unit type string
+-- @param x horizontal coordinate
+-- @param y horizontal coordinate
+-- @param opts optional overrides
+-- @return unit definition table
+function Template.unit(name, unitType, x, y, opts)
+	opts = opts or {}
+	local unit = {
+		name = name,
+		type = unitType,
+		x = x,
+		y = y,
+		alt = opts.alt,
+		speed = opts.speed,
+		heading = opts.heading or 0,
+		skill = opts.skill or AI.Skill.EXCELLENT,
+	}
+	applyOpts(unit, opts)
+	return unit
+end
+
+--- Build an aircraft unit definition.
+-- @param name unit name
+-- @param unitType DCS unit type string
+-- @param x horizontal coordinate
+-- @param y horizontal coordinate
+-- @param opts optional overrides
+-- @return unit definition table
+function Template.aircraft(name, unitType, x, y, opts)
+	opts = opts or {}
+	local desc = Unit.getDescByName(unitType)
+	if desc == nil then
+		error("invalid aircraft type: " .. tostring(unitType))
+	end
+	local speed = opts.speed
+	if speed == nil then
+		if desc.Kab ~= nil then
+			speed = AIRCRAFT_SPEED_AB
+		else
+			speed = AIRCRAFT_SPEED
+		end
+	end
+	local unit = {
+		name = name,
+		type = unitType,
+		x = x,
+		y = y,
+		alt = opts.alt or AIRCRAFT_ALT,
+		speed = speed,
+		heading = opts.heading or 0,
+		skill = opts.skill or AI.Skill.EXCELLENT,
+	}
+	applyOpts(unit, opts)
+	return unit
+end
+
+--- Build a helicopter unit definition.
+-- @param name unit name
+-- @param unitType DCS unit type string
+-- @param x horizontal coordinate
+-- @param y horizontal coordinate
+-- @param opts optional overrides
+-- @return unit definition table
+function Template.helicopter(name, unitType, x, y, opts)
+	opts = opts or {}
+	local unit = {
+		name = name,
+		type = unitType,
+		x = x,
+		y = y,
+		alt = opts.alt or HELO_ALT,
+		speed = opts.speed or HELO_SPEED,
+		heading = opts.heading or 0,
+		skill = opts.skill or AI.Skill.EXCELLENT,
+	}
+	applyOpts(unit, opts)
+	return unit
+end
+
+--- Build a ground unit definition.
+-- @param name unit name
+-- @param unitType DCS unit type string
+-- @param x horizontal coordinate
+-- @param y horizontal coordinate
+-- @param opts optional overrides
+-- @return unit definition table
+function Template.ground(name, unitType, x, y, opts)
+	opts = opts or {}
+	local unit = {
+		name = name,
+		type = unitType,
+		x = x,
+		y = y,
+		alt = opts.alt or 0,
+		speed = opts.speed or 0,
+		heading = opts.heading or 0,
+		skill = opts.skill or AI.Skill.EXCELLENT,
+	}
+	applyOpts(unit, opts)
+	return unit
+end
+
+--- Build a ship unit definition.
+-- @param name unit name
+-- @param unitType DCS unit type string
+-- @param x horizontal coordinate
+-- @param y horizontal coordinate
+-- @param opts optional overrides
+-- @return unit definition table
+function Template.ship(name, unitType, x, y, opts)
+	opts = opts or {}
+	local unit = {
+		name = name,
+		type = unitType,
+		x = x,
+		y = y,
+		alt = opts.alt or 0,
+		speed = opts.speed or 10,
+		heading = opts.heading or 0,
+		skill = opts.skill or AI.Skill.EXCELLENT,
+	}
+	applyOpts(unit, opts)
+	return unit
+end
+
+return Template
