@@ -33,6 +33,7 @@ local libs = {
 	overrideOps  = require(pkgname..".overrideOps"),
 	objects      = require(pkgname..".objects"),
 	setters      = require(pkgname..".setters"),
+	singleton    = require(pkgname..".singleton"),
 	systems      = require(pkgname..".systems"),
 	string       = require(pkgname..".string"),
 	table        = require(pkgname..".table"),
