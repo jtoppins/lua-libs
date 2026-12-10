@@ -728,4 +728,140 @@ function Template.payload(opts)
 	return result
 end
 
+local function isAllowedTermType(allowed, termType)
+	if allowed == nil then
+		return true
+	end
+	if type(allowed) ~= "table" then
+		return false
+	end
+	if allowed[termType] ~= nil then
+		return true
+	end
+	for _, value in pairs(allowed) do
+		if value == termType then
+			return true
+		end
+	end
+	return false
+end
+
+local function getParkingList(airbase, opts)
+	opts = opts or {}
+	local available = opts.available
+	if available == nil then
+		available = true
+	end
+	local spots = {}
+	if type(airbase) == "table" and
+	   type(airbase.getParking) == "function" then
+		local result = airbase:getParking(available)
+		if type(result) == "table" then
+			spots = result
+		end
+	end
+	local filtered = {}
+	for _, spot in ipairs(spots) do
+		if isAllowedTermType(opts.allowedTermTypes, spot.Term_Type) then
+			table.insert(filtered, spot)
+		end
+	end
+	return filtered
+end
+
+local function resolveParkingSpot(airbase, spot, opts)
+	opts = opts or {}
+	local spots = getParkingList(airbase, opts)
+	if type(spot) == "table" then
+		return spot
+	end
+	if type(spot) == "number" then
+		return spots[spot]
+	end
+	return spots[1]
+end
+
+local function isValidParkingSpot(resolved)
+	if type(resolved) ~= "table" then
+		return false
+	end
+	if type(resolved.vTerminalPos) ~= "table" then
+		return false
+	end
+	if resolved.vTerminalPos.x == nil or
+	   resolved.vTerminalPos.y == nil or
+	   resolved.vTerminalPos.z == nil then
+		return false
+	end
+	return true
+end
+
+local function parkingIdFromSpot(resolved)
+	local parkingId
+	if type(resolved.Term_Details) == "table" then
+		parkingId = resolved.Term_Details.id or
+			resolved.Term_Details.name
+	end
+	if parkingId == nil then
+		parkingId = tostring(resolved.Term_Index)
+	end
+	return parkingId
+end
+
+local function applyParkingSpot(unit, resolved, opts)
+	opts = opts or {}
+	unit.x = resolved.vTerminalPos.x
+	unit.y = resolved.vTerminalPos.z
+	if unit.alt == nil then
+		unit.alt = resolved.vTerminalPos.y
+	end
+	unit.parking = tostring(resolved.Term_Index)
+	unit.parking_id = parkingIdFromSpot(resolved)
+	if opts.heading ~= nil then
+		unit.heading = opts.heading
+	end
+end
+
+--- Edit a unit table for a parking spot.
+-- @param unit unit definition table
+-- @param airbase DCS Airbase object
+-- @param spot AirbaseParking or index
+-- @param opts optional overrides
+-- @return the selected AirbaseParking (unit is edited in place)
+function Template.parkUnit(unit, airbase, spot, opts)
+	opts = opts or {}
+	if type(unit) ~= "table" then
+		error("unit must be a table")
+	end
+	local resolved = resolveParkingSpot(airbase, spot, opts)
+	if not isValidParkingSpot(resolved) then
+		error("no parking spot available")
+	end
+	applyParkingSpot(unit, resolved, opts)
+	return resolved
+end
+
+--- Edit multiple unit tables for parking spots.
+-- @param units array of unit definition tables
+-- @param airbase DCS Airbase object
+-- @param opts optional overrides
+-- @return array of selected AirbaseParking objects
+function Template.parkUnits(units, airbase, opts)
+	opts = opts or {}
+	if type(units) ~= "table" then
+		error("units must be a table")
+	end
+	local spots = getParkingList(airbase, opts)
+	local result = {}
+	for i, unit in ipairs(units) do
+		local spot = spots[i]
+		if spot == nil then
+			error("not enough parking spots")
+		end
+		table.insert(result,
+			Template.parkUnit(unit, airbase, spot, opts))
+	end
+	return result
+end
+
 return Template

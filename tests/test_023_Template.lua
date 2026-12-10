@@ -396,3 +396,124 @@ describe("payload helpers", function()
 		assert.is.equal(10, u.payload.fuel)
 	end)
 end)
+
+describe("parking", function()
+	local function makeAirbase(spots)
+		return {
+			getParking = function(available)
+				local result = {}
+				for _, spot in ipairs(spots) do
+					if available == nil or available == true or
+					   not spot.taken then
+						table.insert(result, spot)
+					end
+				end
+				return result
+			end,
+		}
+	end
+
+	test("parkUnit edits fields", function()
+		local spot = {
+			Term_Index = 246,
+			Term_Type = 72,
+			Term_Index_0 = -1,
+			Term_Details = { id = "A05" },
+			vTerminalPos = { x = 10, y = 20, z = 30 },
+		}
+		local airbase = makeAirbase({ spot })
+		local unit = { name = "Viper", heading = 1.5, alt = 5 }
+		local selected = Template.parkUnit(unit, airbase, spot)
+		assert.is.equal(spot, selected)
+		assert.is.equal(10, unit.x)
+		assert.is.equal(30, unit.y)
+		assert.is.equal(5, unit.alt)
+		assert.is.equal("246", unit.parking)
+		assert.is.equal("A05", unit.parking_id)
+		assert.is.equal(1.5, unit.heading)
+	end)
+
+	test("parkUnit selects first available", function()
+		local spot1 = {
+			Term_Index = 1, Term_Type = 40,
+			Term_Details = {},
+			vTerminalPos = { x = 1, y = 2, z = 3 },
+		}
+		local spot2 = {
+			Term_Index = 2, Term_Type = 72,
+			Term_Details = {},
+			vTerminalPos = { x = 4, y = 5, z = 6 },
+		}
+		local airbase = makeAirbase({ spot1, spot2 })
+		local unit = { name = "Helo" }
+		Template.parkUnit(unit, airbase, nil, {
+			allowedTermTypes = { 72 },
+		})
+		assert.is.equal(4, unit.x)
+		assert.is.equal(6, unit.y)
+		assert.is.equal("2", unit.parking)
+	end)
+
+	test("parkUnits errors on shortage", function()
+		local airbase = makeAirbase({})
+		local units = { { name = "u1" }, { name = "u2" } }
+		assert.has_error(function()
+			Template.parkUnits(units, airbase)
+		end)
+	end)
+
+	test("parkUnits assigns in order", function()
+		local spots = {
+			{ Term_Index = 10, Term_Type = 72,
+				Term_Details = {},
+				vTerminalPos = { x = 1, y = 2, z = 3 } },
+			{ Term_Index = 11, Term_Type = 72,
+				Term_Details = {},
+				vTerminalPos = { x = 4, y = 5, z = 6 } },
+		}
+		local airbase = makeAirbase(spots)
+		local units = { { name = "u1" }, { name = "u2" } }
+		Template.parkUnits(units, airbase)
+		assert.is.equal("10", units[1].parking)
+		assert.is.equal("11", units[2].parking)
+	end)
+
+	test("parkUnit heading override", function()
+		local spot = {
+			Term_Index = 1, Term_Type = 72,
+			Term_Details = {},
+			vTerminalPos = { x = 1, y = 2, z = 3 },
+		}
+		local airbase = makeAirbase({ spot })
+		local unit = { name = "u", heading = 0.5 }
+		Template.parkUnit(unit, airbase, spot, { heading = 1.25 })
+		assert.is.equal(1.25, unit.heading)
+	end)
+
+	test("allowedTermTypes as set", function()
+		local spot1 = {
+			Term_Index = 1, Term_Type = 40,
+			Term_Details = {},
+			vTerminalPos = { x = 1, y = 2, z = 3 },
+		}
+		local spot2 = {
+			Term_Index = 2, Term_Type = 72,
+			Term_Details = {},
+			vTerminalPos = { x = 4, y = 5, z = 6 },
+		}
+		local airbase = makeAirbase({ spot1, spot2 })
+		local unit = { name = "u" }
+		Template.parkUnit(unit, airbase, nil, {
+			allowedTermTypes = { [72] = true },
+		})
+		assert.is.equal("2", unit.parking)
+	end)
+
+	test("no parking spots errors", function()
+		local airbase = makeAirbase({})
+		local unit = { name = "u" }
+		assert.has_error(function()
+			Template.parkUnit(unit, airbase, nil)
+		end)
+	end)
+end)
