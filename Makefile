@@ -109,6 +109,16 @@ PHONY += install mod_install
 mod_install: generated
 	$(if $(PREFIX),$(call cmd,mod_install),$(error PREFIX not defined.))
 
+PHONY += install-integration
+install-integration: bundle
+	$(if $(PREFIX),,$(error PREFIX not defined.))
+	@mkdir -p $(SCRIPTS_INSTALL_PATH)/integrations
+	@cp -aL "$(srctree)"/tests/integrations/. \
+		$(SCRIPTS_INSTALL_PATH)/integrations/
+	@$(INSTALL) $(INSTALLFLAGS) -m 644 \
+		"$(srctree)/$(bundle_file)" \
+		$(SCRIPTS_INSTALL_PATH)/$(bundle_file)
+
 install: $(install-targets)
 
 PHONY += uninstall
