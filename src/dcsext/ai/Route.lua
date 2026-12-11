@@ -43,13 +43,14 @@ function Route:removeWaypoint(idx)
 end
 
 --- Clone this route.
--- Waypoint references are shared, but the waypoint list is copied so
--- structural changes do not affect the original route.
+-- The waypoint list and each waypoint are copied so structural or
+-- waypoint changes to the clone do not affect the original route.
+-- Wrapped task tables are shared with the original waypoints.
 -- @return a new Route instance
 function Route:clone()
 	local wpts = {}
 	for _, wpt in ipairs(self.waypoints or {}) do
-		table.insert(wpts, wpt)
+		table.insert(wpts, wpt:clone())
 	end
 	return Route(self.airborne, wpts)
 end

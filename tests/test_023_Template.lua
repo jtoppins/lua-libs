@@ -594,6 +594,23 @@ describe("spawnAtAirbase", function()
 		end)
 	end)
 
+	local function makeAirbase(spots, id)
+		return {
+			getParking = function(_available)
+				return spots
+			end,
+			getPoint = function()
+				return { x = 0, y = 0, z = 0 }
+			end,
+			getDesc = function()
+				return { category = Airbase.Category.AIRDROME }
+			end,
+			getID = function()
+				return id or 4
+			end,
+		}
+	end
+
 	test("uses instance filter", function()
 		local spot1 = {
 			Term_Index = 1, Term_Type = 40,
@@ -608,6 +625,15 @@ describe("spawnAtAirbase", function()
 		local airbase = {
 			getParking = function(_available)
 				return { spot1, spot2 }
+			end,
+			getPoint = function()
+				return { x = 0, y = 0, z = 0 }
+			end,
+			getDesc = function()
+				return { category = Airbase.Category.AIRDROME }
+			end,
+			getID = function()
+				return 4
 			end,
 		}
 		local t = Template.group(1, {
@@ -711,7 +737,7 @@ describe("spawnAtAirbase", function()
 			captured.data.route.points[1].type)
 	end)
 
-	test("pre-attached route is preserved", function()
+	test("empty attached route gets takeoff waypoint", function()
 		local spot1 = {
 			Term_Index = 1, Term_Type = 72,
 			Term_Details = {},
@@ -741,7 +767,10 @@ describe("spawnAtAirbase", function()
 		t:setRoute(route)
 		t:spawnAtAirbase(airbase)
 		assert.is.table(captured.data.route)
-		assert.is.equal(0, #captured.data.route.points)
+		assert.is.equal(1, #captured.data.route.points)
+		assert.is.equal("From Parking Area Hot",
+			captured.data.route.points[1].action)
+		assert.is.equal(0, #route.waypoints)
 	end)
 
 	test("explicit opts override instance filter", function()
@@ -758,6 +787,15 @@ describe("spawnAtAirbase", function()
 		local airbase = {
 			getParking = function(_available)
 				return { spot1, spot2 }
+			end,
+			getPoint = function()
+				return { x = 0, y = 0, z = 0 }
+			end,
+			getDesc = function()
+				return { category = Airbase.Category.AIRDROME }
+			end,
+			getID = function()
+				return 4
 			end,
 		}
 		local t = Template.group(1, {
@@ -780,6 +818,15 @@ describe("spawnAtAirbase", function()
 		local airbase = {
 			getParking = function(_available)
 				return { spot }
+			end,
+			getPoint = function()
+				return { x = 0, y = 0, z = 0 }
+			end,
+			getDesc = function()
+				return { category = Airbase.Category.AIRDROME }
+			end,
+			getID = function()
+				return 4
 			end,
 		}
 		local t = Template.group(1, {
@@ -861,5 +908,111 @@ describe("spawnAtAirbase", function()
 		assert.is.equal(7, wp.helipadId)
 		assert.is_nil(wp.airdromeId)
 		assert.is.equal("From Parking Area", wp.action)
+	end)
+
+	test("shared route fixed per spawn without mutation", function()
+		local spot = {
+			Term_Index = 1, Term_Type = 72,
+			vTerminalPos = { x = 1, y = 2, z = 3 },
+		}
+		local wpt = dcsext.ai.Waypoint({ x = 10, y = 20 },
+			dcsext.ai.Waypoint.wpType.TURNING_POINT)
+		local route = dcsext.ai.Route(true, { wpt })
+		local function makeTpl()
+			local t = Template.group(1, {
+				name = "F",
+				units = {
+					{ name = "u1", type = "A-10C",
+						x = 0, y = 0 },
+				},
+			}, { spawnType = Template.SpawnType.RAMP_COLD })
+			t:setRoute(route)
+			return t
+		end
+
+		makeTpl():spawnAtAirbase(makeAirbase({ spot }, 4))
+		local wp1 = captured.data.route.points[1]
+		assert.is.equal(4, wp1.airdromeId)
+		assert.is.equal("From Parking Area", wp1.action)
+		assert.is.equal(10, captured.data.route.points[2].x)
+
+		makeTpl():spawnAtAirbase(makeAirbase({ spot }, 5))
+		local wp2 = captured.data.route.points[1]
+		assert.is.equal(5, wp2.airdromeId)
+		assert.is.equal("From Parking Area", wp2.action)
+
+		-- the shared route itself is never modified
+		assert.is.equal(1, #route.waypoints)
+		assert.is.equal(dcsext.ai.Waypoint.wpType.TURNING_POINT,
+			route.waypoints[1].type)
+		assert.is_nil(route.waypoints[1].airdromeId)
+	end)
+
+	test("attached takeoff waypoint gets missing link key", function()
+		local spot = {
+			Term_Index = 1, Term_Type = 72,
+			vTerminalPos = { x = 1, y = 2, z = 3 },
+		}
+		local wpt = dcsext.ai.Waypoint({ x = 0, y = 0 },
+			dcsext.ai.Waypoint.wpType.TAKEOFF_PARKING)
+		local route = dcsext.ai.Route(true, { wpt })
+		local t = Template.group(1, {
+			name = "F",
+			units = {
+				{ name = "u1", type = "A-10C", x = 0, y = 0 },
+			},
+		}, { spawnType = Template.SpawnType.RAMP_COLD })
+		t:setRoute(route)
+		t:spawnAtAirbase(makeAirbase({ spot }, 4))
+		local wp = captured.data.route.points[1]
+		assert.is.equal(1, #captured.data.route.points)
+		assert.is.equal(4, wp.airdromeId)
+		-- the caller's waypoint is untouched
+		assert.is_nil(wpt.airdromeId)
+	end)
+
+	test("complete takeoff waypoint untouched", function()
+		local spot = {
+			Term_Index = 1, Term_Type = 72,
+			vTerminalPos = { x = 1, y = 2, z = 3 },
+		}
+		local airbase = makeAirbase({ spot }, 4)
+		local wpt = dcsext.ai.Waypoint.createLandingTakeoff(
+			airbase, dcsext.ai.Waypoint.wpType.TAKEOFF_PARKING, 0)
+		wpt:setPoint({ x = 99, y = 99 },
+			dcsext.ai.Waypoint.wpType.TAKEOFF_PARKING)
+		local route = dcsext.ai.Route(true, { wpt })
+		local t = Template.group(1, {
+			name = "F",
+			units = {
+				{ name = "u1", type = "A-10C", x = 0, y = 0 },
+			},
+		}, { spawnType = Template.SpawnType.RAMP_COLD })
+		t:setRoute(route)
+		t:spawnAtAirbase(airbase)
+		local wp = captured.data.route.points[1]
+		assert.is.equal(1, #captured.data.route.points)
+		assert.is.equal(4, wp.airdromeId)
+		assert.is.equal(99, wp.x)
+		assert.is.equal(4, wpt.airdromeId)
+	end)
+
+	test("no spawnType builds default route", function()
+		local spot = {
+			Term_Index = 1, Term_Type = 72,
+			vTerminalPos = { x = 1, y = 2, z = 3 },
+		}
+		local t = Template.group(1, {
+			name = "F",
+			units = {
+				{ name = "u1", type = "A-10C", x = 0, y = 0 },
+			},
+		})
+		t:spawnAtAirbase(makeAirbase({ spot }, 4))
+		local wp = captured.data.route.points[1]
+		assert.is.equal(dcsext.ai.Waypoint.wpType.TAKEOFF_PARKING,
+			wp.type)
+		assert.is.equal("From Parking Area", wp.action)
+		assert.is.equal(4, wp.airdromeId)
 	end)
 end)

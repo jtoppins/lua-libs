@@ -137,11 +137,32 @@ end
 function Waypoint.createLandingTakeoff(airbase, wtype, speed)
 	dcsext.check.table(airbase)
 	local point = dcsext.vector.Vec3(airbase:getPoint())
-	local item = linkmap[airbase:getDesc().category]
 	local wpt = Waypoint(point, wtype, nil, speed, wtype)
 
-	wpt[item] = airbase:getID()
+	Waypoint.setAirbaseLink(wpt, airbase)
 	return wpt
+end
+
+--- Set the airbase link key on a waypoint binding it to the given
+-- airbase or ship. Ships get both linkUnit and helipadId set to
+-- the same unit id, matching the structure the Mission Editor
+-- writes; the engine actively requires linkUnit.
+-- @param wpt a dcsext.ai.Waypoint instance
+-- @param airbase a DCS Airbase instance
+-- @return the primary key name set, or nil when the airbase
+-- category has no mapping
+function Waypoint.setAirbaseLink(wpt, airbase)
+	dcsext.check.table(wpt)
+	dcsext.check.table(airbase)
+	local item = linkmap[airbase:getDesc().category]
+	if item == nil then
+		return nil
+	end
+	wpt[item] = airbase:getID()
+	if item == "linkUnit" then
+		wpt.helipadId = airbase:getID()
+	end
+	return item
 end
 
 --- Set the waypoint location.
@@ -222,6 +243,29 @@ end
 -- dcsext.ai.exec.wrapTask, or nil when idx is out of range
 function Waypoint:removeTask(idx)
 	return table.remove(self.tasks, idx)
+end
+
+--- Clone this waypoint.
+-- All waypoint state is copied; the task list is copied but the
+-- wrapped task tables are shared.
+-- @return a new Waypoint instance
+function Waypoint:clone()
+	local wpt = Waypoint(self.point, self.type, self.action,
+		self.speed, self.name)
+	wpt.alt          = self.alt
+	wpt.alt_type     = self.alt_type
+	wpt.speed        = self.speed
+	wpt.speed_locked = self.speed_locked
+	wpt.ETA          = self.ETA
+	wpt.ETA_locked   = self.ETA_locked
+	wpt.airdromeId   = self.airdromeId
+	wpt.helipadId    = self.helipadId
+	wpt.linkUnit     = self.linkUnit
+	wpt.tasks        = {}
+	for _, task in ipairs(self.tasks or {}) do
+		table.insert(wpt.tasks, task)
+	end
+	return wpt
 end
 
 --- Get a raw DCS compatible representation of the waypoint,

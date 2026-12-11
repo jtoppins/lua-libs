@@ -432,14 +432,16 @@ local function isShipAirbase(airbase)
 	return false
 end
 
--- resolve spawn type, mapping and allowed terminal types;
--- carrier spawns default to RAMP_COLD when no spawn type is set
-local function resolveSpawnConfig(self, opts, isShip)
+-- resolve spawn type, mapping and allowed terminal types; an
+-- unset spawn type defaults to RAMP_COLD so parked units always
+-- get a takeoff waypoint, unknown explicit values leave the
+-- mapping nil
+local function resolveSpawnConfig(self, opts)
 	local spawnType = opts.spawnType or self.spawnType
-	local mapping = Template.spawnTypeMap[spawnType]
-	if isShip and mapping == nil then
-		mapping = Template.spawnTypeMap[Template.SpawnType.RAMP_COLD]
+	if spawnType == nil then
+		spawnType = Template.SpawnType.RAMP_COLD
 	end
+	local mapping = Template.spawnTypeMap[spawnType]
 	local allowedTermTypes = opts.allowedTermTypes or
 		self.allowedTermTypes
 	if allowedTermTypes == nil and mapping ~= nil then
@@ -448,17 +450,47 @@ local function resolveSpawnConfig(self, opts, isShip)
 	return mapping, allowedTermTypes
 end
 
-local function buildTakeoffRoute(airbase, mapping, spot, isShip)
+local function buildTakeoffWaypoint(airbase, mapping, spot)
 	local wpt = dcsext.ai.Waypoint.createLandingTakeoff(
 		airbase, mapping.waypointType, 0)
-	if isShip then
-		wpt.helipadId = airbase:getID()
-	elseif spot ~= nil then
+	if spot ~= nil then
 		wpt:setPoint({ x = spot.vTerminalPos.x,
 			y = spot.vTerminalPos.z },
 			mapping.waypointType)
 	end
-	return dcsext.ai.Route(true, { wpt })
+	return wpt
+end
+
+local function buildTakeoffRoute(airbase, mapping, spot)
+	return dcsext.ai.Route(true,
+		{ buildTakeoffWaypoint(airbase, mapping, spot) })
+end
+
+-- waypoint types that legitimately start a route at an airbase
+local takeoffWpTypes = {
+	[Waypoint.wpType.TAKEOFF] = true,
+	[Waypoint.wpType.TAKEOFF_PARKING] = true,
+	[Waypoint.wpType.TAKEOFF_PARKING_HOT] = true,
+	[Waypoint.wpType.TAKEOFF_GROUND] = true,
+	[Waypoint.wpType.TAKEOFF_GROUND_HOT] = true,
+}
+
+-- Ensure an attached route starts with a takeoff waypoint bound to
+-- the airbase. The route passed in is a per-spawn copy so shared
+-- routes are never modified: a missing or non takeoff first
+-- waypoint is prefixed with a built one, a takeoff waypoint missing
+-- its airbase link key gets the key set, anything else is left
+-- untouched.
+local function ensureTakeoffWaypoint(route, airbase, mapping, spot)
+	local wpt = route.waypoints[1]
+	if wpt ~= nil and takeoffWpTypes[wpt.type] then
+		if wpt.airdromeId == nil and wpt.helipadId == nil and
+		   wpt.linkUnit == nil then
+			dcsext.ai.Waypoint.setAirbaseLink(wpt, airbase)
+		end
+		return
+	end
+	route:addWaypoint(buildTakeoffWaypoint(airbase, mapping, spot), 1)
 end
 
 --- Spawn this template at an airbase.
@@ -466,16 +498,20 @@ end
 -- by allowedTermTypes (Term_Type) and excluding spots with
 -- TO_AC == false. Aircraft carrier spawns ignore parking options
 -- entirely: the game auto-assigns a deck spot from the carrier's
--- position. Templates without unit tables (single statics) ignore
--- the airbase and spawn at their original coordinates.
+-- position. The takeoff waypoint is always bound to the airbase:
+-- when no route is attached a default one is built, and an attached
+-- route is copied per spawn and fixed up so its first waypoint is
+-- a takeoff waypoint with the airbase link key (a non takeoff first
+-- waypoint is prefixed with a built one). Templates without unit
+-- tables (single statics) ignore the airbase and spawn at their
+-- original coordinates.
 -- @param airbase DCS Airbase object
 -- @param opts spawn and parking overrides
 -- @return spawned DCS object
 function Template:spawnAtAirbase(airbase, opts)
 	opts = opts or {}
 	local isShip = isShipAirbase(airbase)
-	local mapping, allowedTermTypes =
-		resolveSpawnConfig(self, opts, isShip)
+	local mapping, allowedTermTypes = resolveSpawnConfig(self, opts)
 	if type(self.data) ~= "table" or
 	   type(self.data.units) ~= "table" then
 		return self:spawn(opts)
@@ -488,9 +524,15 @@ function Template:spawnAtAirbase(airbase, opts)
 		spot = Template.parkUnits(clone.data.units, airbase,
 			opts, allowedTermTypes)[1]
 	end
-	if clone.route == nil and mapping ~= nil then
-		clone:setRoute(buildTakeoffRoute(airbase, mapping,
-			spot, isShip))
+	if mapping ~= nil then
+		if clone.route ~= nil then
+			clone:setRoute(clone.route:clone())
+			ensureTakeoffWaypoint(clone.route, airbase,
+				mapping, spot)
+		else
+			clone:setRoute(buildTakeoffRoute(airbase, mapping,
+				spot))
+		end
 	end
 	return clone:spawn(opts)
 end
