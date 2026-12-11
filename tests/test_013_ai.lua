@@ -118,6 +118,45 @@ describe("validate dcsext.ai", function()
 			},
 		})
 	end)
+	test("Waypoint.clone is independent", function()
+		local wpt = ai.Waypoint(vector.Vec3.new(5, 2000, 10),
+			AI.Task.WaypointType.TAKEOFF, nil, 200, "Takeoff")
+		wpt:addTask(ai.commands.eplrs(true))
+		local c = wpt:clone()
+		assert.is_not.equal(wpt, c)
+		assert.is.same(wpt:get(), c:get())
+		c:setPoint(vector.Vec2.new(50, 60),
+			AI.Task.WaypointType.TURNING_POINT)
+		c:setAlt(100)
+		c.airdromeId = 7
+		c.tasks[1].data.params.value = false
+		assert.is.equal(5, wpt.point.x)
+		assert.is.equal("From Runway", wpt.action)
+		assert.is.equal(2000, wpt.alt)
+		assert.is_nil(wpt.airdromeId)
+		assert.is.equal(1, #wpt.tasks)
+		assert.is_true(wpt.tasks[1].data.params.value)
+	end)
+
+	test("Route.clone copies waypoints", function()
+		local wpt = ai.Waypoint(vector.Vec3.new(5, 2000, 10),
+			AI.Task.WaypointType.TAKEOFF, nil, 200, "Takeoff")
+		wpt:addTask(ai.commands.eplrs(true))
+		local route = ai.Route(true, { wpt })
+		local c = route:clone()
+		assert.is_not.equal(route, c)
+		assert.is.equal(1, #c.waypoints)
+		assert.is_not.equal(wpt, c.waypoints[1])
+		assert.is.same(wpt:get(), c.waypoints[1]:get())
+		c.waypoints[1].airdromeId = 9
+		c.waypoints[1].tasks[1].data.params.value = false
+		c:addWaypoint(ai.Waypoint(vector.Vec2.new(1, 2),
+			AI.Task.WaypointType.TURNING_POINT), 1)
+		assert.is.equal(1, #route.waypoints)
+		assert.is_nil(wpt.airdromeId)
+		assert.is_true(wpt.tasks[1].data.params.value)
+	end)
+
 	test("Waypoint.createNaval handles nil depth", function()
 		-- nil depth should default to 0 (altitude = 0)
 		local wpt1 = ai.Waypoint.createNaval(

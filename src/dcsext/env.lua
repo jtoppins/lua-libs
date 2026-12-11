@@ -2,8 +2,9 @@
 
 --- Env - functions/classes to manipulate the game environment.
 
-local myos    = require("os")
-local Logger  = require("dcsext.env.Logger")
+local myos      = require("os")
+local Logger    = require("dcsext.env.Logger")
+local Template  = require("dcsext.env.Template")
 
 local _t = {}
 
@@ -132,8 +133,9 @@ function _t.setBriefing(coaID, briefingText, imagePath)
 	_t.doRPC("mission", cmd, "boolean")
 end
 
-_t.Mission = require("dcsext.env.Mission")
-_t.terrain = require("dcsext.env.terrain")
-_t.Zone    = require("dcsext.env.Zone")
+_t.Mission   = require("dcsext.env.Mission")
+_t.terrain   = require("dcsext.env.terrain")
+_t.Template  = Template
+_t.Zone      = require("dcsext.env.Zone")
 
 return _t

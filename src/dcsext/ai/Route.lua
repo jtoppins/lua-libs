@@ -42,6 +42,18 @@ function Route:removeWaypoint(idx)
 	table.remove(self.waypoints, idx)
 end
 
+--- Clone this route.
+-- The waypoint list and each waypoint are deep copied so changes
+-- to the clone do not affect the original route in any way.
+-- @return a new Route instance
+function Route:clone()
+	local wpts = {}
+	for _, wpt in ipairs(self.waypoints or {}) do
+		table.insert(wpts, wpt:clone())
+	end
+	return Route(self.airborne, wpts)
+end
+
 --- Get a raw DCS compatible representation of the route such that
 -- it can be passed to a Controller object.
 -- @return t DCS mission task table wrapping this route
