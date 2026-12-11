@@ -6,8 +6,40 @@
 
 local class = require("dcsext.class")
 local mytable = require("dcsext.table")
+local Waypoint = require("dcsext.ai.Waypoint")
 
 local Template = class("Template")
+
+Template.SpawnType = {
+	RAMP_COLD   = "ramp_cold",
+	RAMP_HOT    = "ramp_hot",
+	RUNWAY      = "runway",
+	GROUND_COLD = "ground_cold",
+	GROUND_HOT  = "ground_hot",
+}
+
+Template.spawnTypeMap = {
+	[Template.SpawnType.RAMP_COLD] = {
+		termTypes = { 40, 68, 72, 100, 104 },
+		waypointType = Waypoint.wpType.TAKEOFF_PARKING,
+	},
+	[Template.SpawnType.RAMP_HOT] = {
+		termTypes = { 40, 68, 72, 100, 104 },
+		waypointType = Waypoint.wpType.TAKEOFF_PARKING_HOT,
+	},
+	[Template.SpawnType.RUNWAY] = {
+		termTypes = { 16 },
+		waypointType = Waypoint.wpType.TAKEOFF,
+	},
+	[Template.SpawnType.GROUND_COLD] = {
+		termTypes = nil,
+		waypointType = Waypoint.wpType.TAKEOFF_GROUND,
+	},
+	[Template.SpawnType.GROUND_HOT] = {
+		termTypes = nil,
+		waypointType = Waypoint.wpType.TAKEOFF_GROUND_HOT,
+	},
+}
 
 local spawnCounter = 0
 
@@ -195,6 +227,11 @@ function Template:__init(...)
 		self.statics = mytable.deepCopy(opts.statics)
 	end
 	self.uniqueNames = (opts.uniqueNames == true)
+	self.allowedTermTypes = nil
+	if type(opts.allowedTermTypes) == "table" then
+		self.allowedTermTypes = mytable.deepCopy(opts.allowedTermTypes)
+	end
+	self.spawnType = opts.spawnType
 	self.route = opts.route
 	self._uncontrolled = opts.uncontrolled
 
@@ -333,6 +370,70 @@ function Template:uncontrolled(value)
 	self._uncontrolled = value
 end
 
+--- Set allowed parking terminal types.
+-- @param types table or nil
+function Template:setAllowedTermTypes(types)
+	if types == nil then
+		self.allowedTermTypes = nil
+	elseif type(types) == "table" then
+		self.allowedTermTypes = mytable.deepCopy(types)
+	else
+		error("allowedTermTypes must be a table or nil")
+	end
+end
+
+--- Return allowed parking terminal types.
+-- @return table or nil
+function Template:getAllowedTermTypes()
+	return self.allowedTermTypes
+end
+
+--- Set spawn type.
+-- @param spawnType spawn type enum value or nil
+function Template:setSpawnType(spawnType)
+	self.spawnType = spawnType
+end
+
+--- Return spawn type.
+-- @return spawn type or nil
+function Template:getSpawnType()
+	return self.spawnType
+end
+
+--- Spawn this template at an airbase.
+-- @param airbase DCS Airbase object
+-- @param opts spawn and parking overrides
+-- @return spawned DCS object
+function Template:spawnAtAirbase(airbase, opts)
+	opts = opts or {}
+	local spawnType = opts.spawnType
+	if spawnType == nil then
+		spawnType = self.spawnType
+	end
+	local mapping = Template.spawnTypeMap[spawnType]
+	local allowedTermTypes = opts.allowedTermTypes
+	if allowedTermTypes == nil then
+		allowedTermTypes = self.allowedTermTypes
+	end
+	if allowedTermTypes == nil and mapping ~= nil then
+		allowedTermTypes = mapping.termTypes
+	end
+	if type(self.data) ~= "table" or
+	   type(self.data.units) ~= "table" then
+		return self:spawn(opts)
+	end
+	local clone = self:clone()
+	Template.parkUnits(clone.data.units, airbase, opts,
+		allowedTermTypes)
+	if clone.route == nil and mapping ~= nil then
+		local wpt = dcsext.ai.Waypoint.createLandingTakeoff(
+			airbase, mapping.waypointType, 0)
+		local route = dcsext.ai.Route(true, { wpt })
+		clone:setRoute(route)
+	end
+	return clone:spawn(opts)
+end
+
 --- Deep-copy this template.
 -- @return Template instance
 function Template:clone()
@@ -342,6 +443,8 @@ function Template:clone()
 	end
 	local opts = {
 		uniqueNames = self.uniqueNames,
+		allowedTermTypes = self.allowedTermTypes,
+		spawnType = self.spawnType,
 		route = route,
 		uncontrolled = self._uncontrolled,
 	}
@@ -845,11 +948,17 @@ end
 -- @param units array of unit definition tables
 -- @param airbase DCS Airbase object
 -- @param opts optional overrides
+-- @param allowedTermTypes optional Term_Type filter
 -- @return array of selected AirbaseParking objects
-function Template.parkUnits(units, airbase, opts)
+function Template.parkUnits(units, airbase, opts, allowedTermTypes)
 	opts = opts or {}
 	if type(units) ~= "table" then
 		error("units must be a table")
+	end
+	if allowedTermTypes ~= nil then
+		opts = mytable.merge(mytable.shallowCopy(opts), {
+			allowedTermTypes = allowedTermTypes,
+		})
 	end
 	local spots = getParkingList(airbase, opts)
 	local result = {}

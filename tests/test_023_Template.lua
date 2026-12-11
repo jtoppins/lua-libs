@@ -517,3 +517,194 @@ describe("parking", function()
 		end)
 	end)
 end)
+
+describe("spawnAtAirbase", function()
+	local captured
+	before_each(function()
+		stubDesc()
+		stubCoalition()
+		captured = nil
+		stub(coalition, "addGroup").invokes(function(coa, cat, data)
+			captured = { coa = coa, cat = cat, data = data }
+			return "GROUP"
+		end)
+	end)
+
+	test("uses instance filter", function()
+		local spot1 = {
+			Term_Index = 1, Term_Type = 40,
+			Term_Details = {},
+			vTerminalPos = { x = 1, y = 2, z = 3 },
+		}
+		local spot2 = {
+			Term_Index = 2, Term_Type = 72,
+			Term_Details = {},
+			vTerminalPos = { x = 4, y = 5, z = 6 },
+		}
+		local airbase = {
+			getParking = function(_available)
+				return { spot1, spot2 }
+			end,
+		}
+		local t = Template.group(1, {
+			name = "F",
+			units = {
+				{ name = "u1", type = "A-10C", x = 0, y = 0 },
+			},
+		}, { allowedTermTypes = { 72 } })
+		t:spawnAtAirbase(airbase)
+		assert.is.equal(4, captured.data.units[1].x)
+		assert.is.equal(6, captured.data.units[1].y)
+		assert.is.equal("2", captured.data.units[1].parking)
+	end)
+
+	test("set and get allowedTermTypes", function()
+		local t = Template.group(1, {
+			name = "F",
+			units = {
+				{ name = "u1", type = "A-10C", x = 0, y = 0 },
+			},
+		})
+		t:setAllowedTermTypes({ 72, 104 })
+		assert.is.same({ 72, 104 }, t:getAllowedTermTypes())
+		t:setAllowedTermTypes(nil)
+		assert.is_nil(t:getAllowedTermTypes())
+	end)
+
+	test("clone carries allowedTermTypes", function()
+		local t = Template.group(1, {
+			name = "F",
+			units = {
+				{ name = "u1", type = "A-10C", x = 0, y = 0 },
+			},
+		}, { allowedTermTypes = { 72 } })
+		local c = t:clone()
+		assert.is.same({ 72 }, c:getAllowedTermTypes())
+	end)
+
+	test("spawnType hot creates route", function()
+		local spot1 = {
+			Term_Index = 1, Term_Type = 72,
+			Term_Details = {},
+			vTerminalPos = { x = 1, y = 2, z = 3 },
+		}
+		local airbase = {
+			getPoint = function()
+				return dcsext.vector.Vec3.new(0, 0, 0)
+			end,
+			getDesc = function()
+				return { category = Airbase.Category.AIRDROME }
+			end,
+			getID = function()
+				return 4
+			end,
+			getParking = function(_available)
+				return { spot1 }
+			end,
+		}
+		local t = Template.group(1, {
+			name = "F",
+			units = {
+				{ name = "u1", type = "A-10C", x = 0, y = 0 },
+			},
+		}, { spawnType = Template.SpawnType.RAMP_HOT })
+		t:spawnAtAirbase(airbase)
+		assert.is.table(captured.data.route)
+		assert.is.equal("TakeOffParkingHot",
+			captured.data.route.points[1].type)
+		assert.is.equal(4,
+			captured.data.route.points[1].airdromeId)
+	end)
+
+	test("spawnType ground cold creates route", function()
+		local spot1 = {
+			Term_Index = 1, Term_Type = 40,
+			Term_Details = {},
+			vTerminalPos = { x = 1, y = 2, z = 3 },
+		}
+		local airbase = {
+			getPoint = function()
+				return dcsext.vector.Vec3.new(0, 0, 0)
+			end,
+			getDesc = function()
+				return { category = Airbase.Category.AIRDROME }
+			end,
+			getID = function()
+				return 4
+			end,
+			getParking = function(_available)
+				return { spot1 }
+			end,
+		}
+		local t = Template.group(1, {
+			name = "F",
+			units = {
+				{ name = "u1", type = "A-10C", x = 0, y = 0 },
+			},
+		}, { spawnType = Template.SpawnType.GROUND_COLD })
+		t:spawnAtAirbase(airbase)
+		assert.is.equal("TakeOffGround",
+			captured.data.route.points[1].type)
+	end)
+
+	test("pre-attached route is preserved", function()
+		local spot1 = {
+			Term_Index = 1, Term_Type = 72,
+			Term_Details = {},
+			vTerminalPos = { x = 1, y = 2, z = 3 },
+		}
+		local airbase = {
+			getPoint = function()
+				return dcsext.vector.Vec3.new(0, 0, 0)
+			end,
+			getDesc = function()
+				return { category = Airbase.Category.AIRDROME }
+			end,
+			getID = function()
+				return 4
+			end,
+			getParking = function(_available)
+				return { spot1 }
+			end,
+		}
+		local route = dcsext.ai.Route(true, {})
+		local t = Template.group(1, {
+			name = "F",
+			units = {
+				{ name = "u1", type = "A-10C", x = 0, y = 0 },
+			},
+		}, { spawnType = Template.SpawnType.RAMP_HOT })
+		t:setRoute(route)
+		t:spawnAtAirbase(airbase)
+		assert.is.table(captured.data.route)
+		assert.is.equal(0, #captured.data.route.points)
+	end)
+
+	test("explicit opts override instance filter", function()
+		local spot1 = {
+			Term_Index = 1, Term_Type = 40,
+			Term_Details = {},
+			vTerminalPos = { x = 1, y = 2, z = 3 },
+		}
+		local spot2 = {
+			Term_Index = 2, Term_Type = 72,
+			Term_Details = {},
+			vTerminalPos = { x = 4, y = 5, z = 6 },
+		}
+		local airbase = {
+			getParking = function(_available)
+				return { spot1, spot2 }
+			end,
+		}
+		local t = Template.group(1, {
+			name = "F",
+			units = {
+				{ name = "u1", type = "A-10C", x = 0, y = 0 },
+			},
+		}, { allowedTermTypes = { 72 } })
+		t:spawnAtAirbase(airbase, { allowedTermTypes = { 40 } })
+		assert.is.equal(1, captured.data.units[1].x)
+		assert.is.equal(3, captured.data.units[1].y)
+		assert.is.equal("1", captured.data.units[1].parking)
+	end)
+end)
