@@ -72,11 +72,14 @@ LUACHECK_OPTS         = $(if $(Q),-q)
 LUATESTS              = busted
 LUADOC                = ldoc
 LUADOC_OPTS           = $(if $(Q),-q) -i
+GREP                  = grep
+GREP_OPTS             = $(if $(Q),-q)
 GENBUNDLE             = $(srctree)/scripts/genbundle
 TZ                    = "UTC 0"
 DISTPREFIX            := .build
 SCRIPTS_INSTALL_PATH  = $(INSTALLPREFIX)Scripts
 CONFIGS_INSTALL_PATH  = $(INSTALLPREFIX)Config
+READ_GLOBALS := net|atmosphere|country|env|Unit|StaticObject|Group|coalition|world|timer|trigger|missionCommands|coord|land|SceneryObject|AI|Controller|radio|Airbase|VoiceChat|Disposition|Spot|Warehouse
 
 export PREFIX PROJ_VERSION
 export INSTALL INSTALLFLAGS ZIP TAR SED LUA LUACC LUACHECK LUATESTS TZ
@@ -121,8 +124,11 @@ $(MODNAME)-$(PROJ_VERSION).zip: PREFIX=$(DISTPREFIX)
 $(MODNAME)-$(PROJ_VERSION).zip: install
 	$(call cmd,distzip)
 
-PHONY += check syntax tests
-check: syntax tests generated-docs
+PHONY += check syntax tests shadowed
+check: syntax tests generated-docs shadowed
+
+shadowed:
+	$(call cmd,shadowed)
 
 syntax: generated
 	$(Q)$(LUACHECK) $(LUACHECK_OPTS) src tests scripts/gendocs \
@@ -156,6 +162,7 @@ help:
 	@echo '  clean        - Remove all built artifacts'
 	@echo '  distclean    - Remove packaged artifacts'
 	@echo '  check        - Run all unit tests and syntax checks'
+	@echo '  shadowed     - Grep code base for locals shadowing DCS globals'
 	@echo '  syntax       - Run luacheck lint checker'
 	@echo '  tests        - Run unit tests'
 	@echo '  docs         - Build documentation'
@@ -172,6 +179,11 @@ help:
 	@echo '  make install PREFIX=/mnt/c/Users/userfoo/Saved\ Games/DCS'
 	@echo ''
 	@echo 'This will install mod into "userfoo" saved games folder'
+
+quiet_cmd_shadowed = CHECK   shadowed read_globals
+      cmd_shadowed = \
+	if $(GREP) $(GREP_OPTS) -rnE  --include='*.lua' \
+		'\<local[[:space:]]+([[:alnum:]_]+[[:space:]]*,[[:space:]]*)*($(READ_GLOBALS))\>' $(srctree)/src; then exit 1; fi
 
 quiet_cmd_distzip     = ZIP     $@
       cmd_distzip     = \
