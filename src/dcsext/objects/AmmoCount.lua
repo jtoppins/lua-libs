@@ -56,19 +56,40 @@ end
 --
 -- The unit's `Unit:getAmmo()` payload is summed entry by entry;
 -- calling this repeatedly sums across all units passed in.
--- @param unit dcs unit reference; nil is a no-op.
+--
+-- Returns `true` when the unit's ammo state is known (`getAmmo`
+-- returned a table; an empty table means no ammo left) and `false`
+-- when it is unknown (`getAmmo` returned `nil`, or the unit has no
+-- `getAmmo` method). On `false` the totals are left untouched.
+-- @param unit dcs unit reference.
+-- @treturn bool true when the ammo state was known.
 function AmmoCount:add(unit)
-	if unit == nil then
-		return
+	if unit == nil or type(unit.getAmmo) ~= "function" then
+		return false
 	end
 
 	local payload = unit:getAmmo()
+	if payload == nil then
+		return false
+	end
 
-	for _, wpn in ipairs(payload or {}) do
+	for _, wpn in ipairs(payload) do
 		local category = categorize(wpn)
 		self.totals[category].count =
 			self.totals[category].count + wpn.count
 	end
+
+	return true
 end
+
+--- Category constant for anti-air weapons (air-to-air or
+-- surface-to-air missiles).
+AmmoCount.AA = AA
+
+--- Category constant for anti-ground weapons (everything else).
+AmmoCount.AG = AG
+
+--- Category constant for projectile (shell) ammo.
+AmmoCount.GUN = GUN
 
 return AmmoCount
