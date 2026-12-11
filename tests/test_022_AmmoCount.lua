@@ -16,7 +16,28 @@ local function wpn(category, missileCategory)
 end
 
 local function unit(payload)
-	return { getAmmo = function() return payload end }
+	return {
+		getAmmo = function() return payload end,
+		isExist = function() return true end,
+		getLife = function() return 1 end,
+	}
+end
+
+local function deadUnit(payload)
+	return {
+		getAmmo = function() return payload end,
+		isExist = function() return false end,
+		getLife = function() return 0 end,
+	}
+end
+
+-- Stub DCS Group: `units` is returned by getUnits(), `alive` is
+-- reported by isExist(), mirroring dcsext.world.group.isAlive.
+local function group(units, alive)
+	return {
+		isExist = function() return alive end,
+		getUnits = function() return units end,
+	}
 end
 
 local SHELL   = Weapon.Category.SHELL
@@ -32,7 +53,7 @@ local CRUISE  = Weapon.MissileCategory.CRUISE
 describe("objects.AmmoCount", function()
 	test("categorizes a single-unit payload", function()
 		local ammo = AmmoCount()
-		ammo:add(unit({
+		assert.is_true(ammo:add(unit({
 			wpn(SHELL),            -- gun rounds
 			wpn(MISSILE, AAM),     -- air-to-air
 			wpn(MISSILE, SAM),     -- surface-to-air
@@ -41,7 +62,7 @@ describe("objects.AmmoCount", function()
 			wpn(MISSILE, ANTI_SHIP),
 			wpn(TORPEDO),
 			wpn(MISSILE, CRUISE),
-		}))
+		})))
 
 		assert.is.equal(1, ammo.totals.GUN.count)
 		assert.is.equal(2, ammo.totals.AA.count)
@@ -70,18 +91,102 @@ describe("objects.AmmoCount", function()
 		assert.is.equal(4,  ammo.totals.AG.count)
 	end)
 
-	test("nil unit is a no-op", function()
+	test("nil unit has no ammo", function()
 		local ammo = AmmoCount()
-		ammo:add(nil)
+		assert.is_true(ammo:add(nil))
 
 		assert.is.equal(0, ammo.totals.AG.count)
 	end)
 
 	test("nil payload is a no-op", function()
 		local ammo = AmmoCount()
-		ammo:add(unit(nil))
+		assert.is_false(ammo:add(unit(nil)))
 
 		assert.is.equal(0, ammo.totals.AG.count)
+	end)
+
+	test("unit without a getAmmo method has no ammo", function()
+		local ammo = AmmoCount()
+		assert.is_true(ammo:add({}))
+
+		assert.is.equal(0, ammo.totals.GUN.count)
+		assert.is.equal(0, ammo.totals.AA.count)
+		assert.is.equal(0, ammo.totals.AG.count)
+	end)
+
+	test("empty payload is known, totals stay zero", function()
+		local ammo = AmmoCount()
+		assert.is_true(ammo:add(unit({})))
+
+		assert.is.equal(0, ammo.totals.GUN.count)
+	end)
+
+	test("dead unit has no ammo", function()
+		local ammo = AmmoCount()
+		assert.is_true(ammo:add(deadUnit({ wpn(SHELL) })))
+
+		assert.is.equal(0, ammo.totals.GUN.count)
+		assert.is_true(ammo.known)
+	end)
+
+	test("unknown ammo latches known until reset", function()
+		local ammo = AmmoCount()
+		ammo:add(unit({ wpn(SHELL) }))
+		assert.is_true(ammo.known)
+
+		ammo:add(unit(nil))
+		assert.is_false(ammo.known)
+
+		ammo:add(unit({ wpn(BOMB) }))
+		assert.is_false(ammo.known)
+
+		ammo:reset()
+		assert.is_true(ammo.known)
+		assert.is.equal(0, ammo.totals.GUN.count)
+		assert.is.equal(0, ammo.totals.AA.count)
+		assert.is.equal(0, ammo.totals.AG.count)
+	end)
+
+	test("addGroup accepts a unit array and returns nothing", function()
+		local ammo = AmmoCount()
+		assert.is_nil(ammo:addGroup({
+			unit({ wpn(SHELL) }),
+			unit({ wpn(BOMB) }),
+		}))
+
+		assert.is.equal(1, ammo.totals.GUN.count)
+		assert.is.equal(1, ammo.totals.AG.count)
+		assert.is_true(ammo.known)
+	end)
+
+	test("addGroup accepts a live group reference", function()
+		local ammo = AmmoCount()
+		ammo:addGroup(group({
+			unit({ wpn(SHELL) }),
+			unit({ wpn(MISSILE, AAM) }),
+		}, true))
+
+		assert.is.equal(1, ammo.totals.GUN.count)
+		assert.is.equal(1, ammo.totals.AA.count)
+		assert.is_true(ammo.known)
+	end)
+
+	test("addGroup skips a destroyed group", function()
+		local ammo = AmmoCount()
+		ammo:addGroup(group(nil, false))
+
+		assert.is.equal(0, ammo.totals.GUN.count)
+		assert.is.equal(0, ammo.totals.AA.count)
+		assert.is.equal(0, ammo.totals.AG.count)
+		assert.is_true(ammo.known)
+	end)
+
+	test("addGroup nil is a no-op", function()
+		local ammo = AmmoCount()
+		ammo:addGroup(nil)
+
+		assert.is.equal(0, ammo.totals.AG.count)
+		assert.is_true(ammo.known)
 	end)
 
 	test("entries without a category default to AG", function()
