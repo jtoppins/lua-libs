@@ -119,6 +119,15 @@ local function rotatePoint(px, py, ox, oy, sinv, cosv)
 	       oy + dx * sinv + dy * cosv
 end
 
+-- wrap a heading angle into [0, 2*pi)
+local function normalizeHeading(h)
+	h = h % (2 * math.pi)
+	if h < 0 then
+		h = h + 2 * math.pi
+	end
+	return h
+end
+
 local function transformStatic(data, baseX, baseY, newX, newY,
 		rotation, heading)
 	local sinv = math.sin(rotation)
@@ -130,7 +139,7 @@ local function transformStatic(data, baseX, baseY, newX, newY,
 	if heading ~= nil then
 		data.heading = heading
 	elseif data.heading ~= nil then
-		data.heading = data.heading + rotation
+		data.heading = normalizeHeading(data.heading + rotation)
 	end
 end
 
@@ -154,7 +163,7 @@ local function transformGroup(data, baseX, baseY, newX, newY,
 			if heading ~= nil then
 				u.heading = heading
 			elseif u.heading ~= nil then
-				u.heading = u.heading + rotation
+				u.heading = normalizeHeading(u.heading + rotation)
 			end
 		end
 	end
@@ -287,7 +296,8 @@ function Template.staticGroup(countryid, staticDefs, opts)
 		error("staticDefs must be a table")
 	end
 	return Template(countryid, Unit.Category.STRUCTURE, nil,
-		mytable.merge({ statics = staticDefs }, opts))
+		mytable.merge(mytable.shallowCopy(opts),
+			{ statics = staticDefs }))
 end
 
 --- Wrap a mission group table.
@@ -400,36 +410,87 @@ function Template:getSpawnType()
 	return self.spawnType
 end
 
+-- Carrier deck: getParking occupancy is unreliable on ships
+-- (deck statics, recently spawned units); let DCS auto-assign
+-- the deck spot from the ship's position.
+local function parkShipUnits(units, airbase)
+	local pos = airbase:getPoint()
+	for _, unit in ipairs(units) do
+		unit.parking = nil
+		unit.x = pos.x
+		unit.y = pos.z
+		unit.alt = nil
+	end
+end
+
+local function isShipAirbase(airbase)
+	if type(airbase.getDesc) == "function" then
+		local desc = airbase:getDesc()
+		return desc ~= nil and
+			desc.category == Airbase.Category.SHIP
+	end
+	return false
+end
+
+-- resolve spawn type, mapping and allowed terminal types;
+-- carrier spawns default to RAMP_COLD when no spawn type is set
+local function resolveSpawnConfig(self, opts, isShip)
+	local spawnType = opts.spawnType or self.spawnType
+	local mapping = Template.spawnTypeMap[spawnType]
+	if isShip and mapping == nil then
+		mapping = Template.spawnTypeMap[Template.SpawnType.RAMP_COLD]
+	end
+	local allowedTermTypes = opts.allowedTermTypes or
+		self.allowedTermTypes
+	if allowedTermTypes == nil and mapping ~= nil then
+		allowedTermTypes = mapping.termTypes
+	end
+	return mapping, allowedTermTypes
+end
+
+local function buildTakeoffRoute(airbase, mapping, spot, isShip)
+	local wpt = dcsext.ai.Waypoint.createLandingTakeoff(
+		airbase, mapping.waypointType, 0)
+	if isShip then
+		wpt.helipadId = airbase:getID()
+	elseif spot ~= nil then
+		wpt:setPoint({ x = spot.vTerminalPos.x,
+			y = spot.vTerminalPos.z },
+			mapping.waypointType)
+	end
+	return dcsext.ai.Route(true, { wpt })
+end
+
 --- Spawn this template at an airbase.
+-- Land airbases select parking spots via getParking(true), filtered
+-- by allowedTermTypes (Term_Type) and excluding spots with
+-- TO_AC == false. Aircraft carrier spawns ignore parking options
+-- entirely: the game auto-assigns a deck spot from the carrier's
+-- position. Templates without unit tables (single statics) ignore
+-- the airbase and spawn at their original coordinates.
 -- @param airbase DCS Airbase object
 -- @param opts spawn and parking overrides
 -- @return spawned DCS object
 function Template:spawnAtAirbase(airbase, opts)
 	opts = opts or {}
-	local spawnType = opts.spawnType
-	if spawnType == nil then
-		spawnType = self.spawnType
-	end
-	local mapping = Template.spawnTypeMap[spawnType]
-	local allowedTermTypes = opts.allowedTermTypes
-	if allowedTermTypes == nil then
-		allowedTermTypes = self.allowedTermTypes
-	end
-	if allowedTermTypes == nil and mapping ~= nil then
-		allowedTermTypes = mapping.termTypes
-	end
+	local isShip = isShipAirbase(airbase)
+	local mapping, allowedTermTypes =
+		resolveSpawnConfig(self, opts, isShip)
 	if type(self.data) ~= "table" or
 	   type(self.data.units) ~= "table" then
 		return self:spawn(opts)
 	end
 	local clone = self:clone()
-	Template.parkUnits(clone.data.units, airbase, opts,
-		allowedTermTypes)
+	local spot
+	if isShip then
+		parkShipUnits(clone.data.units, airbase)
+	else
+		spot = Template.parkUnits(clone.data.units, airbase,
+			opts, allowedTermTypes)[1]
+	end
 	if clone.route == nil and mapping ~= nil then
-		local wpt = dcsext.ai.Waypoint.createLandingTakeoff(
-			airbase, mapping.waypointType, 0)
-		local route = dcsext.ai.Route(true, { wpt })
-		clone:setRoute(route)
+		clone:setRoute(buildTakeoffRoute(airbase, mapping,
+			spot, isShip))
 	end
 	return clone:spawn(opts)
 end
@@ -469,8 +530,8 @@ local function resolveOrigin(self, opts)
 	local newX, newY = baseX, baseY
 	local pos = opts.position or opts.point or opts.at
 	if pos ~= nil then
-		newX = pos.x
-		newY = pos.y
+		newX = pos.x or baseX
+		newY = pos.y or baseY
 	end
 	return baseX, baseY, newX, newY
 end
@@ -505,16 +566,16 @@ local function resolveStaticGroupOrigin(self, opts)
 	local newX, newY = baseX, baseY
 	local pos = opts.position or opts.point or opts.at
 	if pos ~= nil then
-		newX = pos.x
-		newY = pos.y
+		newX = pos.x or baseX
+		newY = pos.y or baseY
 	end
 	return baseX, baseY, newX, newY
 end
 
-local function applyStaticUniqueName(s, countryid, id)
+local function applyStaticUniqueName(s, countryid, id, index)
 	local base = s.name or "Static"
 	local token = sideToken(countryid)
-	s.name = string.format("%s_%s_%d", base, token, id)
+	s.name = string.format("%s_%s_%d:%d", base, token, id, index)
 end
 
 local function spawnStaticGroup(self, opts)
@@ -534,9 +595,9 @@ local function spawnStaticGroup(self, opts)
 		id = nextCounter()
 	end
 	local result = {}
-	for _, s in ipairs(statics) do
+	for i, s in ipairs(statics) do
 		if unique then
-			applyStaticUniqueName(s, countryid, id)
+			applyStaticUniqueName(s, countryid, id, i)
 		end
 		transformStatic(s, baseOriginX, baseOriginY,
 			newOriginX, newOriginY, rotation, heading)
@@ -552,7 +613,8 @@ end
 
 --- Spawn the template into the world.
 -- @param opts spawn overrides
--- @return spawned DCS object or nil
+-- @return spawned DCS object or nil, or an array of spawned
+-- objects for static-group templates
 function Template:spawn(opts)
 	opts = opts or {}
 	if type(self.statics) == "table" then
@@ -865,7 +927,9 @@ local function getParkingList(airbase, opts)
 	end
 	local filtered = {}
 	for _, spot in ipairs(spots) do
-		if isAllowedTermType(opts.allowedTermTypes, spot.Term_Type) then
+		if spot.TO_AC ~= false and
+		   isAllowedTermType(opts.allowedTermTypes, spot.Term_Type)
+		then
 			table.insert(filtered, spot)
 		end
 	end
@@ -874,10 +938,10 @@ end
 
 local function resolveParkingSpot(airbase, spot, opts)
 	opts = opts or {}
-	local spots = getParkingList(airbase, opts)
 	if type(spot) == "table" then
 		return spot
 	end
+	local spots = getParkingList(airbase, opts)
 	if type(spot) == "number" then
 		return spots[spot]
 	end
@@ -899,33 +963,22 @@ local function isValidParkingSpot(resolved)
 	return true
 end
 
-local function parkingIdFromSpot(resolved)
-	local parkingId
-	if type(resolved.Term_Details) == "table" then
-		parkingId = resolved.Term_Details.id or
-			resolved.Term_Details.name
-	end
-	if parkingId == nil then
-		parkingId = tostring(resolved.Term_Index)
-	end
-	return parkingId
-end
-
 local function applyParkingSpot(unit, resolved, opts)
 	opts = opts or {}
 	unit.x = resolved.vTerminalPos.x
 	unit.y = resolved.vTerminalPos.z
-	if unit.alt == nil then
-		unit.alt = resolved.vTerminalPos.y
-	end
-	unit.parking = tostring(resolved.Term_Index)
-	unit.parking_id = parkingIdFromSpot(resolved)
+	unit.alt = resolved.vTerminalPos.y
+	unit.parking = resolved.Term_Index
 	if opts.heading ~= nil then
 		unit.heading = opts.heading
 	end
 end
 
 --- Edit a unit table for a parking spot.
+-- Sets the unit x/y from the spot's terminal position, alt from the
+-- spot elevation and parking from the spot's Term_Index (the engine
+-- parking database id). parking_id is not set; the scripting engine
+-- does not return it and DCS ignores it when parking is present.
 -- @param unit unit definition table
 -- @param airbase DCS Airbase object
 -- @param spot AirbaseParking or index
@@ -945,6 +998,8 @@ function Template.parkUnit(unit, airbase, spot, opts)
 end
 
 --- Edit multiple unit tables for parking spots.
+-- Spots are assigned in order from getParking(available) filtered by
+-- allowedTermTypes and excluding spots with TO_AC == false.
 -- @param units array of unit definition tables
 -- @param airbase DCS Airbase object
 -- @param opts optional overrides

@@ -75,6 +75,14 @@ function TemplateDB:clear()
 	self.templates = {}
 end
 
+--- Construct the template name for a mission group.
+-- @param sortie mission sortie string (or any identifier)
+-- @param groupName mission group name
+-- @return template name in `<sortie>_<groupName>` form
+function TemplateDB:templateName(sortie, groupName)
+	return sortie .. "_" .. groupName
+end
+
 --- Read a mission file and store all of its unit groups as templates.
 -- Template names are `<sortie>_<groupName>`. Returns nil in
 -- sanitized environments where mission files cannot be read.
@@ -96,12 +104,13 @@ function TemplateDB:readMission(fileName)
 	local sortie = mission.sortie or fileName
 	for name, grptbl in pairs(mission:getGroups()) do
 		local tpl = dcsext.env.Template.fromMissionGroup(grptbl)
-		if self:has(name) then
+		local tplName = self:templateName(sortie, name)
+		if self:has(tplName) then
 			self._logger:error(
 				"duplicate template(%s) " ..
-				"replacing existing", name)
+				"replacing existing", tplName)
 		end
-		self:add(sortie .. "_" .. name, tpl)
+		self:add(tplName, tpl)
 	end
 
 	return mission

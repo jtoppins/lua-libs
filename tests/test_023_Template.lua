@@ -188,6 +188,27 @@ describe("spawn", function()
 		assert.is.equal(1.23, captured.data.units[2].heading)
 	end)
 
+	test("rotation wraps heading past 2pi", function()
+		local t = Template.group(1, {
+			name = "G",
+			units = { { name = "u1", type = "A-10C", x = 0, y = 0,
+				heading = 6.0 } },
+		})
+		t:spawn({ rotation = 1.0 })
+		assert.is.near(6.0 + 1.0 - 2 * math.pi,
+			captured.data.units[1].heading, 1e-9)
+	end)
+
+	test("position missing y keeps origin", function()
+		local t = Template.group(1, {
+			name = "G",
+			units = { { name = "u1", type = "A-10C", x = 10, y = 20 } },
+		})
+		t:spawn({ position = { x = 100 } })
+		assert.is.equal(100, captured.data.units[1].x)
+		assert.is.equal(20, captured.data.units[1].y)
+	end)
+
 	test("alt override", function()
 		local t = Template.group(1, {
 			name = "G",
@@ -334,9 +355,35 @@ describe("static group", function()
 		}, { uniqueNames = true })
 		t:spawn()
 		assert.is_not_nil(string.match(captured[1].data.name,
-			"^A_red_%d+$"))
+			"^A_red_%d+:%d+$"))
 		assert.is_not_nil(string.match(captured[2].data.name,
-			"^B_red_%d+$"))
+			"^B_red_%d+:%d+$"))
+	end)
+
+	test("unique names distinct for same base name", function()
+		local t = Template.staticGroup(1, {
+			{ name = "A", _type = "Ammo dump", x = 0, y = 0 },
+			{ name = "A", _type = "Ammo dump", x = 10, y = 0 },
+		}, { uniqueNames = true })
+		t:spawn()
+		local n1 = captured[1].data.name
+		local n2 = captured[2].data.name
+		assert.is_not_nil(string.match(n1, "^A_red_%d+:%d+$"))
+		assert.is_not_nil(string.match(n2, "^A_red_%d+:%d+$"))
+		assert.is_not.equal(n1, n2)
+	end)
+
+	test("explicit statics argument wins over opts.statics", function()
+		local defs = {
+			{ name = "A", _type = "Ammo dump", x = 0, y = 0 },
+		}
+		local other = {
+			{ name = "B", _type = "Ammo dump", x = 0, y = 0 },
+		}
+		local t = Template.staticGroup(1, defs, { statics = other })
+		t:spawn()
+		assert.is.equal(1, #captured)
+		assert.is.equal("A", captured[1].data.name)
 	end)
 
 	test("clone is independent", function()
@@ -427,9 +474,9 @@ describe("parking", function()
 		assert.is.equal(spot, selected)
 		assert.is.equal(10, unit.x)
 		assert.is.equal(30, unit.y)
-		assert.is.equal(5, unit.alt)
-		assert.is.equal("246", unit.parking)
-		assert.is.equal("A05", unit.parking_id)
+		assert.is.equal(20, unit.alt)
+		assert.is.equal(246, unit.parking)
+		assert.is_nil(unit.parking_id)
 		assert.is.equal(1.5, unit.heading)
 	end)
 
@@ -451,7 +498,7 @@ describe("parking", function()
 		})
 		assert.is.equal(4, unit.x)
 		assert.is.equal(6, unit.y)
-		assert.is.equal("2", unit.parking)
+		assert.is.equal(2, unit.parking)
 	end)
 
 	test("parkUnits errors on shortage", function()
@@ -474,8 +521,8 @@ describe("parking", function()
 		local airbase = makeAirbase(spots)
 		local units = { { name = "u1" }, { name = "u2" } }
 		Template.parkUnits(units, airbase)
-		assert.is.equal("10", units[1].parking)
-		assert.is.equal("11", units[2].parking)
+		assert.is.equal(10, units[1].parking)
+		assert.is.equal(11, units[2].parking)
 	end)
 
 	test("parkUnit heading override", function()
@@ -506,7 +553,24 @@ describe("parking", function()
 		Template.parkUnit(unit, airbase, nil, {
 			allowedTermTypes = { [72] = true },
 		})
-		assert.is.equal("2", unit.parking)
+		assert.is.equal(2, unit.parking)
+	end)
+
+	test("TO_AC false spots skipped", function()
+		local spot1 = {
+			Term_Index = 1, Term_Type = 72, TO_AC = false,
+			vTerminalPos = { x = 1, y = 2, z = 3 },
+		}
+		local spot2 = {
+			Term_Index = 2, Term_Type = 72,
+			vTerminalPos = { x = 4, y = 5, z = 6 },
+		}
+		local airbase = makeAirbase({ spot1, spot2 })
+		local unit = { name = "u" }
+		Template.parkUnit(unit, airbase, nil, {
+			allowedTermTypes = { 72 },
+		})
+		assert.is.equal(2, unit.parking)
 	end)
 
 	test("no parking spots errors", function()
@@ -555,7 +619,7 @@ describe("spawnAtAirbase", function()
 		t:spawnAtAirbase(airbase)
 		assert.is.equal(4, captured.data.units[1].x)
 		assert.is.equal(6, captured.data.units[1].y)
-		assert.is.equal("2", captured.data.units[1].parking)
+		assert.is.equal(2, captured.data.units[1].parking)
 	end)
 
 	test("set and get allowedTermTypes", function()
@@ -705,6 +769,97 @@ describe("spawnAtAirbase", function()
 		t:spawnAtAirbase(airbase, { allowedTermTypes = { 40 } })
 		assert.is.equal(1, captured.data.units[1].x)
 		assert.is.equal(3, captured.data.units[1].y)
-		assert.is.equal("1", captured.data.units[1].parking)
+		assert.is.equal(1, captured.data.units[1].parking)
+	end)
+
+	test("parked aircraft alt equals terminal elevation", function()
+		local spot = {
+			Term_Index = 1, Term_Type = 72,
+			vTerminalPos = { x = 4, y = 5, z = 6 },
+		}
+		local airbase = {
+			getParking = function(_available)
+				return { spot }
+			end,
+		}
+		local t = Template.group(1, {
+			name = "F",
+			units = { Template.aircraft("u", "A-10C", 0, 0) },
+		})
+		t:spawnAtAirbase(airbase)
+		assert.is.equal(5, captured.data.units[1].alt)
+		assert.is.equal(1, captured.data.units[1].parking)
+	end)
+
+	test("default takeoff waypoint lands on first spot", function()
+		local spot1 = {
+			Term_Index = 1, Term_Type = 72,
+			vTerminalPos = { x = 4, y = 5, z = 6 },
+		}
+		local spot2 = {
+			Term_Index = 2, Term_Type = 72,
+			vTerminalPos = { x = 7, y = 8, z = 9 },
+		}
+		local airbase = {
+			getParking = function(_available)
+				return { spot1, spot2 }
+			end,
+			getDesc = function()
+				return { category = Airbase.Category.AIRDROME }
+			end,
+			getID = function()
+				return 4
+			end,
+			getPoint = function()
+				return { x = 0, y = 0, z = 0 }
+			end,
+		}
+		local t = Template.group(1, {
+			name = "F",
+			units = {
+				{ name = "u1", type = "A-10C", x = 0, y = 0 },
+			},
+		}, { spawnType = Template.SpawnType.RAMP_COLD })
+		t:spawnAtAirbase(airbase)
+		local wp = captured.data.route.points[1]
+		assert.is.equal(4, wp.x)
+		assert.is.equal(6, wp.y)
+		assert.is.equal(4, wp.airdromeId)
+		assert.is.equal("From Parking Area", wp.action)
+	end)
+
+	test("carrier spawn auto-assigns deck spot", function()
+		local airbase = {
+			getDesc = function()
+				return { category = Airbase.Category.SHIP }
+			end,
+			getPoint = function()
+				return { x = 100, y = 1, z = 200 }
+			end,
+			getID = function()
+				return 7
+			end,
+			getParking = function(_available)
+				error("getParking must not be called for ships")
+			end,
+		}
+		local t = Template.group(1, {
+			name = "F",
+			units = {
+				{ name = "u1", type = "A-10C", x = 0, y = 0,
+					alt = 3048 },
+			},
+		})
+		t:spawnAtAirbase(airbase)
+		local unit = captured.data.units[1]
+		assert.is.equal(100, unit.x)
+		assert.is.equal(200, unit.y)
+		assert.is_nil(unit.parking)
+		assert.is_nil(unit.alt)
+		local wp = captured.data.route.points[1]
+		assert.is.equal(7, wp.linkUnit)
+		assert.is.equal(7, wp.helipadId)
+		assert.is_nil(wp.airdromeId)
+		assert.is.equal("From Parking Area", wp.action)
 	end)
 end)
