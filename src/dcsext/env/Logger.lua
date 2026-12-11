@@ -2,7 +2,9 @@
 
 --- Logger. A simple leveled logger that writes to the DCS mission
 -- environment log functions. Loggers are created by name and shared
--- through `getByName`.
+-- through `getByName`. Construction memoizes by name (name-keyed
+-- multiton): the first construction wins and later calls with the
+-- same name return that instance, ignoring their arguments.
 -- @classmod dcsext.env.Logger
 
 local class = require("dcsext.class")
@@ -22,6 +24,19 @@ local _settings = {
 }
 
 local Logger = class("Logger")
+
+-- Name-keyed multiton: every construction memoizes into _loggers by
+-- name so all construction paths share a single instance per name.
+local _mt = getmetatable(Logger)
+local _origcall = _mt.__call
+_mt.__call = function(cls, name, ...)
+	local l = _loggers[name]
+	if l == nil then
+		l = _origcall(cls, name, ...)
+		_loggers[name] = l
+	end
+	return l
+end
 
 --- Logger logging levels.
 -- Aliases of the DCS `log.*` severity constants. Passing one of
@@ -56,12 +71,7 @@ end
 -- @param name facility name
 -- @return the Logger instance for name
 function Logger.getByName(name)
-	local l = _loggers[name]
-	if l == nil then
-		l = Logger(name)
-		_loggers[name] = l
-	end
-	return l
+	return Logger(name)
 end
 
 --- Set the default logging mask that new loggers use unless a
