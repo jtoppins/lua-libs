@@ -43,9 +43,8 @@ function Route:removeWaypoint(idx)
 end
 
 --- Clone this route.
--- The waypoint list and each waypoint are copied so structural or
--- waypoint changes to the clone do not affect the original route.
--- Wrapped task tables are shared with the original waypoints.
+-- The waypoint list and each waypoint are deep copied so changes
+-- to the clone do not affect the original route in any way.
 -- @return a new Route instance
 function Route:clone()
 	local wpts = {}

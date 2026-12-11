@@ -246,8 +246,8 @@ function Waypoint:removeTask(idx)
 end
 
 --- Clone this waypoint.
--- All waypoint state is copied; the task list is copied but the
--- wrapped task tables are shared.
+-- All waypoint state is deep copied, including the wrapped task
+-- tables, so the clone is fully independent of the original.
 -- @return a new Waypoint instance
 function Waypoint:clone()
 	local wpt = Waypoint(self.point, self.type, self.action,
@@ -263,7 +263,7 @@ function Waypoint:clone()
 	wpt.linkUnit     = self.linkUnit
 	wpt.tasks        = {}
 	for _, task in ipairs(self.tasks or {}) do
-		table.insert(wpt.tasks, task)
+		table.insert(wpt.tasks, dcsext.table.deepCopy(task))
 	end
 	return wpt
 end
