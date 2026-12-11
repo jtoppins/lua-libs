@@ -20,15 +20,17 @@ Template.SpawnType = {
 
 Template.spawnTypeMap = {
 	[Template.SpawnType.RAMP_COLD] = {
-		termTypes = { 40, 68, 72, 100, 104 },
+		termTypes = { [40] = true, [68] = true,
+			[72] = true, [100] = true, [104] = true },
 		waypointType = Waypoint.wpType.TAKEOFF_PARKING,
 	},
 	[Template.SpawnType.RAMP_HOT] = {
-		termTypes = { 40, 68, 72, 100, 104 },
+		termTypes = { [40] = true, [68] = true,
+			[72] = true, [100] = true, [104] = true },
 		waypointType = Waypoint.wpType.TAKEOFF_PARKING_HOT,
 	},
 	[Template.SpawnType.RUNWAY] = {
-		termTypes = { 16 },
+		termTypes = { [16] = true },
 		waypointType = Waypoint.wpType.TAKEOFF,
 	},
 	[Template.SpawnType.GROUND_COLD] = {
@@ -129,9 +131,7 @@ local function normalizeHeading(h)
 end
 
 local function transformStatic(data, baseX, baseY, newX, newY,
-		rotation, heading)
-	local sinv = math.sin(rotation)
-	local cosv = math.cos(rotation)
+		sinv, cosv, rotation, heading)
 	local rx, ry = rotatePoint(data.x or 0, data.y or 0,
 		baseX, baseY, sinv, cosv)
 	data.x = rx + (newX - baseX)
@@ -144,9 +144,7 @@ local function transformStatic(data, baseX, baseY, newX, newY,
 end
 
 local function transformGroup(data, baseX, baseY, newX, newY,
-		rotation, heading)
-	local sinv = math.sin(rotation)
-	local cosv = math.cos(rotation)
+		sinv, cosv, rotation, heading)
 	local gx = data.x or 0
 	local gy = data.y or 0
 	local rx, ry = rotatePoint(gx, gy, baseX, baseY, sinv, cosv)
@@ -493,6 +491,11 @@ local function ensureTakeoffWaypoint(route, airbase, mapping, spot)
 	route:addWaypoint(buildTakeoffWaypoint(airbase, mapping, spot), 1)
 end
 
+-- Core group spawn defined near Template:spawn below; declared
+-- here so spawnAtAirbase can hand it its private clone data
+-- without paying for a second deep copy.
+local spawnOwned
+
 --- Spawn this template at an airbase.
 -- Land airbases select parking spots via getParking(true), filtered
 -- by allowedTermTypes (Term_Type) and excluding spots with
@@ -534,7 +537,7 @@ function Template:spawnAtAirbase(airbase, opts)
 				spot))
 		end
 	end
-	return clone:spawn(opts)
+	return spawnOwned(clone, opts, clone.data)
 end
 
 --- Deep-copy this template.
@@ -614,9 +617,8 @@ local function resolveStaticGroupOrigin(self, opts)
 	return baseX, baseY, newX, newY
 end
 
-local function applyStaticUniqueName(s, countryid, id, index)
+local function applyStaticUniqueName(s, token, id, index)
 	local base = s.name or "Static"
-	local token = sideToken(countryid)
 	s.name = string.format("%s_%s_%d:%d", base, token, id, index)
 end
 
@@ -627,22 +629,27 @@ local function spawnStaticGroup(self, opts)
 	local baseOriginX, baseOriginY, newOriginX, newOriginY =
 		resolveStaticGroupOrigin(self, opts)
 	local rotation = opts.rotation or 0
+	local sinv = math.sin(rotation)
+	local cosv = math.cos(rotation)
 	local heading = opts.heading
 	local unique = opts.uniqueNames
 	if unique == nil then
 		unique = self.uniqueNames
 	end
 	local id
+	local token
 	if unique then
 		id = nextCounter()
+		token = sideToken(countryid)
 	end
 	local result = {}
 	for i, s in ipairs(statics) do
 		if unique then
-			applyStaticUniqueName(s, countryid, id, i)
+			applyStaticUniqueName(s, token, id, i)
 		end
 		transformStatic(s, baseOriginX, baseOriginY,
-			newOriginX, newOriginY, rotation, heading)
+			newOriginX, newOriginY, sinv, cosv,
+			rotation, heading)
 		local tpl = {
 			countryid = countryid,
 			category = Unit.Category.STRUCTURE,
@@ -662,9 +669,18 @@ function Template:spawn(opts)
 	if type(self.statics) == "table" then
 		return spawnStaticGroup(self, opts)
 	end
+	return spawnOwned(self, opts,
+		mytable.deepCopy(self.data or {}))
+end
+
+-- Core group spawn; `data` must be exclusively owned by the
+-- caller and may be mutated in place. spawnAtAirbase hands it
+-- the data of its private clone so the spawn path does not deep
+-- copy the same group data twice.
+spawnOwned = function(self, opts, data)
+	opts = opts or {}
 	local countryid = opts.countryid or self.countryid
 	local category = opts.category or self.category
-	local data = mytable.deepCopy(self.data or {})
 	local isStatic = isStaticCategory(category)
 
 	if opts.name ~= nil then
@@ -677,14 +693,18 @@ function Template:spawn(opts)
 		resolveOrigin(self, opts)
 
 	local rotation = opts.rotation or 0
+	local sinv = math.sin(rotation)
+	local cosv = math.cos(rotation)
 	local heading = opts.heading
 
 	if isStatic then
 		transformStatic(data, baseOriginX, baseOriginY,
-			newOriginX, newOriginY, rotation, heading)
+			newOriginX, newOriginY, sinv, cosv,
+			rotation, heading)
 	else
 		transformGroup(data, baseOriginX, baseOriginY,
-			newOriginX, newOriginY, rotation, heading)
+			newOriginX, newOriginY, sinv, cosv,
+			rotation, heading)
 	end
 
 	if not isStatic then
