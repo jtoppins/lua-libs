@@ -34,6 +34,7 @@ read_globals = {
 	"Disposition",
 	"Spot",
 	"Warehouse",
+	"minizip",
 
 	-- DCSEx specific
 	"dcsext",

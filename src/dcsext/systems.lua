@@ -14,4 +14,8 @@ local _t = {}
 -- @see dcsext.systems.WeaponImpactTracker
 _t.WeaponImpactTracker = require(pkgname..".WeaponImpactTracker")
 
+--- Central store for Template instances.
+-- @see dcsext.systems.TemplateDB
+_t.TemplateDB = require(pkgname..".TemplateDB")
+
 return _t
