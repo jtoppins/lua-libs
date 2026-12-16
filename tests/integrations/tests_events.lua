@@ -4,12 +4,17 @@ local M = {}
 
 function M.run(T)
 	local dcsext = _G.dcsext
+	local EventHandler = dcsext.interfaces.EventHandler
+
+	-- Named so __init's getByName("DCSEXT_IT") returns the harness's
+	-- own multiton logger; handler errors land in DCSEXT-IT.log.
+	local TestHandler = dcsext.class("DCSEXT_IT", EventHandler)
+	function TestHandler:__init()
+		EventHandler.__init(self)
+	end
 
 	T:run("EventHandler: register and unregister", function()
-		local obj = {}
-		function obj.onEvent(_self, _event) end
-		obj._logger = dcsext.env.Logger.getByName("DCSEXT_IT")
-		dcsext.interfaces.EventHandler.__init(obj)
+		local obj = TestHandler()
 		obj:register()
 		obj:unregister()
 		T:check(true, "ok")
@@ -17,14 +22,10 @@ function M.run(T)
 
 	T:schedule(0.5, function()
 		local received = false
-		local handler = {}
-		function handler.onEvent(_self, event)
-			if event and event.id == 999 then
-				received = true
-			end
-		end
-		handler._logger = dcsext.env.Logger.getByName("DCSEXT_IT")
-		dcsext.interfaces.EventHandler.__init(handler)
+		local handler = TestHandler()
+		handler:_overridehandlers({
+			[999] = function() received = true end,
+		})
 		handler:register()
 		dcsext.world.notify({ id = 999, time = 0 })
 		T:after(1, "EventHandler: custom event delivered", function()
