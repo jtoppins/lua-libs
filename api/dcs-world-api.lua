@@ -3096,7 +3096,7 @@ BeaconSystemName = {
 --- (Data structure definition for StaticObjectSpawnData. Not a globally accessible table.)
 ---@class StaticObjectSpawnData
 ---@field name string A string identifier for the static object.
----@field _type string A string specifying the classification or model type of the static object.
+---@field type string A string specifying the classification or model type of the static object.
 ---@field x number X coordinate of the static object's position in the DCS World coordinate system.
 ---@field y number Y coordinate of the static object's position in the DCS World coordinate system.
 ---@field heading number Orientation angle in radians representing the static object's heading in the DCS World.

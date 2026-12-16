@@ -75,7 +75,7 @@ describe("Template construction", function()
 	end)
 
 	test("static factory", function()
-		local t = Template.static(1, { name = "Dump", _type = "Ammo dump",
+		local t = Template.static(1, { name = "Dump", type = "Ammo dump",
 			x = 1, y = 2 })
 		assert.is.equal(Unit.Category.STRUCTURE, t.category)
 	end)
@@ -232,7 +232,7 @@ describe("spawn", function()
 
 	test("static spawn", function()
 		local t = Template.static(1, {
-			name = "Dump", _type = "Ammo dump", x = 1, y = 2,
+			name = "Dump", type = "Ammo dump", x = 1, y = 2,
 			heading = 0.5 })
 		local obj = t:spawn({ position = { x = 10, y = 20 },
 			heading = 1.0 })
@@ -333,8 +333,8 @@ describe("static group", function()
 
 	test("spawns all statics", function()
 		local t = Template.staticGroup(1, {
-			{ name = "A", _type = "Ammo dump", x = 1, y = 2 },
-			{ name = "B", _type = "Ammo dump", x = 3, y = 4 },
+			{ name = "A", type = "Ammo dump", x = 1, y = 2 },
+			{ name = "B", type = "Ammo dump", x = 3, y = 4 },
 		})
 		local res = t:spawn()
 		assert.is.equal(2, #captured)
@@ -345,8 +345,8 @@ describe("static group", function()
 
 	test("transform applies to all", function()
 		local t = Template.staticGroup(1, {
-			{ name = "A", _type = "Ammo dump", x = 0, y = 0 },
-			{ name = "B", _type = "Ammo dump", x = 10, y = 0 },
+			{ name = "A", type = "Ammo dump", x = 0, y = 0 },
+			{ name = "B", type = "Ammo dump", x = 10, y = 0 },
 		})
 		t:spawn({ rotation = math.pi / 2,
 			position = { x = 100, y = 200 } })
@@ -358,8 +358,8 @@ describe("static group", function()
 
 	test("unique names distinct", function()
 		local t = Template.staticGroup(1, {
-			{ name = "A", _type = "Ammo dump", x = 0, y = 0 },
-			{ name = "B", _type = "Ammo dump", x = 0, y = 0 },
+			{ name = "A", type = "Ammo dump", x = 0, y = 0 },
+			{ name = "B", type = "Ammo dump", x = 0, y = 0 },
 		}, { uniqueNames = true })
 		t:spawn()
 		assert.is_not_nil(string.match(captured[1].data.name,
@@ -370,8 +370,8 @@ describe("static group", function()
 
 	test("unique names distinct for same base name", function()
 		local t = Template.staticGroup(1, {
-			{ name = "A", _type = "Ammo dump", x = 0, y = 0 },
-			{ name = "A", _type = "Ammo dump", x = 10, y = 0 },
+			{ name = "A", type = "Ammo dump", x = 0, y = 0 },
+			{ name = "A", type = "Ammo dump", x = 10, y = 0 },
 		}, { uniqueNames = true })
 		t:spawn()
 		local n1 = captured[1].data.name
@@ -383,10 +383,10 @@ describe("static group", function()
 
 	test("explicit statics argument wins over opts.statics", function()
 		local defs = {
-			{ name = "A", _type = "Ammo dump", x = 0, y = 0 },
+			{ name = "A", type = "Ammo dump", x = 0, y = 0 },
 		}
 		local other = {
-			{ name = "B", _type = "Ammo dump", x = 0, y = 0 },
+			{ name = "B", type = "Ammo dump", x = 0, y = 0 },
 		}
 		local t = Template.staticGroup(1, defs, { statics = other })
 		t:spawn()
@@ -396,7 +396,7 @@ describe("static group", function()
 
 	test("clone is independent", function()
 		local t = Template.staticGroup(1, {
-			{ name = "A", _type = "Ammo dump", x = 0, y = 0 },
+			{ name = "A", type = "Ammo dump", x = 0, y = 0 },
 		})
 		local c = t:clone()
 		c.statics[1].name = "CHANGED"
