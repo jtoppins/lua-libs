@@ -209,6 +209,58 @@ local function applyRoute(data, route)
 	end
 end
 
+-- Consolidate the template's outfit summaries in a single walk over
+-- the group's unit entries and, when present, the statics entries.
+-- The attributes union merges every entry's DCS attributes
+-- (normalized to names mapped to true); the counts map records how
+-- many entries of each type exist. Types without a usable DCS
+-- description contribute nothing to the union but are still
+-- counted; entries without a type string are skipped. Descriptions
+-- are looked up once per distinct type. A single-static data
+-- table (a definition with a type but no units array) is counted
+-- as one entry.
+local function computeOutfits(data, statics)
+	local attributes = {}
+	local counts = {}
+	local descs = {}
+
+	local function walk(entries)
+		for _, entry in ipairs(entries) do
+			if type(entry) == "table" and
+			   type(entry.type) == "string" then
+				counts[entry.type] =
+					(counts[entry.type] or 0) + 1
+				local desc = descs[entry.type]
+				if desc == nil then
+					desc = Unit.getDescByName(entry.type)
+						or false
+					descs[entry.type] = desc
+				end
+				if type(desc) == "table" and
+				   type(desc.attributes) == "table" then
+					for attr in pairs(desc.attributes) do
+						attributes[attr] = true
+					end
+				end
+			end
+		end
+	end
+
+	if type(data) == "table" then
+		if type(data.units) == "table" then
+			walk(data.units)
+		elseif type(data.type) == "string" then
+			-- single-static shape: the static definition
+			-- itself is the data table
+			walk({ data })
+		end
+	end
+	if type(statics) == "table" then
+		walk(statics)
+	end
+	return attributes, counts
+end
+
 local function parseInitArgs(arg1, arg2, arg3, arg4)
 	if type(arg1) ~= "table" then
 		return arg1, arg2, arg3, arg4 or {}
@@ -245,6 +297,31 @@ function Template:__init(...)
 	if opts.name ~= nil and type(self.data) == "table" then
 		self.data.name = opts.name
 	end
+
+	self._attributes, self._unitCounts =
+		computeOutfits(self.data, self.statics)
+end
+
+--- Return the consolidated DCS attributes of this template.
+-- The union of every unit's and static's DCS attributes, taken
+-- from `Unit.getDescByName(type).attributes` and normalized to
+-- attribute names mapped to true. Computed once at construction;
+-- it is not recomputed when `data` is mutated afterwards. Units
+-- without a usable description contribute nothing to the union
+-- but are still counted by `getUnitCounts`.
+-- @return table of attribute names mapped to true
+function Template:getAttributes()
+	return mytable.shallowCopy(self._attributes)
+end
+
+--- Return the per-type unit counts of this template.
+-- One entry per distinct unit type present in the template's
+-- `data.units` and `statics` entries, the value being the number
+-- of instances of that type. Computed once at construction; it is
+-- not recomputed when `data` is mutated afterwards.
+-- @return table of unit types mapped to counts
+function Template:getUnitCounts()
+	return mytable.shallowCopy(self._unitCounts)
 end
 
 --- Create a group template.

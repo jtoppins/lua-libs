@@ -7,19 +7,27 @@ local Template = dcsext.env.Template
 local function stubDesc()
 	stub(Unit, "getDescByName").invokes(function(typeName)
 		if typeName == "A-10C" then
-			return { category = Unit.Category.AIRPLANE }
+			return { category = Unit.Category.AIRPLANE,
+				attributes = { Air = 1, Planes = 1 } }
 		end
 		if typeName == "F-16C" then
-			return { category = Unit.Category.AIRPLANE, Kab = 1 }
+			return { category = Unit.Category.AIRPLANE, Kab = 1,
+				attributes = { Air = 1, Refueling = 1 } }
 		end
 		if typeName == "UH-1H" then
-			return { category = Unit.Category.HELICOPTER }
+			return { category = Unit.Category.HELICOPTER,
+				attributes = { Air = 1, Helicopters = 1 } }
 		end
 		if typeName == "M1A2" then
-			return { category = Unit.Category.GROUND_UNIT }
+			return { category = Unit.Category.GROUND_UNIT,
+				attributes = { ["Ground vehicles"] = 1,
+					Tanks = 1 } }
 		end
 		if typeName == "CVN-73" then
 			return { category = Unit.Category.SHIP }
+		end
+		if typeName == "Ammo dump" then
+			return { attributes = { Structures = 1 } }
 		end
 		return nil
 	end)
@@ -393,6 +401,174 @@ describe("static group", function()
 		local c = t:clone()
 		c.statics[1].name = "CHANGED"
 		assert.is.equal("A", t.statics[1].name)
+	end)
+end)
+
+describe("template outfits", function()
+	before_each(function()
+		stubDesc()
+	end)
+
+	test("union across a mixed-type group", function()
+		local t = Template.group(1, {
+			name = "G",
+			units = {
+				{ name = "u1", type = "A-10C", x = 0, y = 0 },
+				{ name = "u2", type = "UH-1H", x = 0, y = 0 },
+				{ name = "u3", type = "F-16C", x = 0, y = 0 },
+			},
+		})
+		local attrs = t:getAttributes()
+		assert.is_true(attrs["Air"])
+		assert.is_true(attrs["Planes"])
+		assert.is_true(attrs["Helicopters"])
+		assert.is_true(attrs["Refueling"])
+		assert.is_nil(attrs["Tanks"])
+	end)
+
+	test("attribute values normalized to true", function()
+		local t = Template.group(1, {
+			name = "G",
+			units = { { name = "u1", type = "A-10C", x = 0, y = 0 } },
+		})
+		assert.is_true(t:getAttributes()["Planes"])
+	end)
+
+	test("desc without attributes contributes nothing", function()
+		local t = Template.group(1, {
+			name = "G",
+			units = { { name = "u1", type = "CVN-73", x = 0, y = 0 } },
+		})
+		assert.is_same({}, t:getAttributes())
+		assert.is_same({ ["CVN-73"] = 1 }, t:getUnitCounts())
+	end)
+
+	test("unknown-desc units counted but not merged", function()
+		local t = Template(1, Unit.Category.GROUND_UNIT, {
+			name = "G",
+			units = {
+				{ name = "u1", type = "M1A2", x = 0, y = 0 },
+				{ name = "u2", type = "NOPE", x = 0, y = 0 },
+			},
+		})
+		assert.is_same({ M1A2 = 1, NOPE = 1 }, t:getUnitCounts())
+		assert.is_true(t:getAttributes()["Tanks"])
+	end)
+
+	test("single static template is counted", function()
+		local t = Template.static(1, { name = "D",
+			type = "Ammo dump", x = 0, y = 0 })
+		assert.is_same({ ["Ammo dump"] = 1 }, t:getUnitCounts())
+		assert.is_true(t:getAttributes()["Structures"])
+	end)
+
+	test("static group consolidation and counting", function()
+		local t = Template.staticGroup(1, {
+			{ name = "A", type = "Ammo dump", x = 0, y = 0 },
+			{ name = "B", type = "Ammo dump", x = 1, y = 0 },
+			{ name = "C", type = "Watch tower", x = 2, y = 0 },
+		})
+		assert.is_true(t:getAttributes()["Structures"])
+		assert.is_same({ ["Ammo dump"] = 2,
+			["Watch tower"] = 1 }, t:getUnitCounts())
+	end)
+
+	test("data units and statics walk together", function()
+		local t = Template(1, Unit.Category.GROUND_UNIT, {
+			name = "G",
+			units = { { name = "u1", type = "M1A2", x = 0, y = 0 } },
+		}, { statics = {
+			{ name = "A", type = "Ammo dump", x = 1, y = 0 },
+		} })
+		assert.is_same({ M1A2 = 1, ["Ammo dump"] = 1 },
+			t:getUnitCounts())
+		local attrs = t:getAttributes()
+		assert.is_true(attrs["Tanks"])
+		assert.is_true(attrs["Structures"])
+	end)
+
+	test("entries without a type string are skipped", function()
+		local t = Template(1, Unit.Category.GROUND_UNIT, {
+			name = "G",
+			units = {
+				{ name = "u1", x = 0, y = 0 },
+				"junk",
+				{ name = "u2", type = "M1A2", x = 0, y = 0 },
+			},
+		})
+		assert.is_same({ M1A2 = 1 }, t:getUnitCounts())
+	end)
+
+	test("counts sum to unit count", function()
+		local t = Template.group(1, {
+			name = "G",
+			units = {
+				{ name = "u1", type = "A-10C", x = 0, y = 0 },
+				{ name = "u2", type = "A-10C", x = 0, y = 0 },
+				{ name = "u3", type = "M1A2", x = 0, y = 0 },
+				{ name = "u4", type = "NOPE", x = 0, y = 0 },
+			},
+		})
+		local counts = t:getUnitCounts()
+		local total = 0
+		for _, n in pairs(counts) do
+			total = total + n
+		end
+		assert.is.equal(4, total)
+	end)
+
+	test("empty template yields empty tables", function()
+		local t = Template(1, Unit.Category.GROUND_UNIT)
+		assert.is_same({}, t:getAttributes())
+		assert.is_same({}, t:getUnitCounts())
+		local s = Template.staticGroup(1, {})
+		assert.is_same({}, s:getAttributes())
+		assert.is_same({}, s:getUnitCounts())
+	end)
+
+	test("summaries are snapshots of construction", function()
+		local t = Template.group(1, {
+			name = "G",
+			units = {
+				{ name = "u1", type = "M1A2", x = 0, y = 0 },
+				{ name = "u2", type = "M1A2", x = 0, y = 0 },
+			},
+		})
+		local c = t:clone()
+		t:addUnit({ name = "u3", type = "F-16C", x = 0, y = 0 })
+		t.data.units[1].type = "F-16C"
+		c.data.units[2].type = "UH-1H"
+		assert.is_same({ M1A2 = 2 }, t:getUnitCounts())
+		assert.is_same({ M1A2 = 2 }, c:getUnitCounts())
+		assert.is_nil(t:getAttributes()["Refueling"])
+		assert.is_nil(c:getAttributes()["Helicopters"])
+	end)
+
+	test("getter copies cannot corrupt the summaries", function()
+		local t = Template.group(1, {
+			name = "G",
+			units = { { name = "u1", type = "M1A2", x = 0, y = 0 } },
+		})
+		local attrs = t:getAttributes()
+		attrs["Tanks"] = false
+		attrs["NEW"] = true
+		local counts = t:getUnitCounts()
+		counts["M1A2"] = 99
+		assert.is_true(t:getAttributes()["Tanks"])
+		assert.is_nil(t:getAttributes()["NEW"])
+		assert.is.equal(1, t:getUnitCounts()["M1A2"])
+	end)
+
+	test("clone recomputes summaries independently", function()
+		local t = Template.group(1, {
+			name = "G",
+			units = { { name = "u1", type = "A-10C", x = 0, y = 0 } },
+		})
+		local c = t:clone()
+		assert.is_true(t:getAttributes()["Planes"])
+		assert.is_true(c:getAttributes()["Planes"])
+		assert.is_not.equal(t:getAttributes(), c:getAttributes())
+		assert.is_not.equal(t:getUnitCounts(), c:getUnitCounts())
 	end)
 end)
 
