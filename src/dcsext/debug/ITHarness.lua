@@ -39,15 +39,15 @@ local ITHarness = class("ITHarness")
 --- Constructor. All arguments are optional and fall back to the
 -- defaults that preserve the original integration test harness
 -- behavior.
--- @param name logger facility name, defaults to "DCEXT_IT"
+-- @param name logger facility name, defaults to "DCSEXT_IT"
 -- @param logfile log file name other than 'dcs.log', DCS appends
 --   the .log suffix, defaults to "DCSEXT-IT"
 -- @param marker marker prefix for result lines, defaults to
---   "DCEXT_IT"
+--   "DCSEXT_IT"
 function ITHarness:__init(name, logfile, marker)
-	self._name = check.string(name or "DCEXT_IT")
+	self._name = check.string(name or "DCSEXT_IT")
 	self._logfile = check.string(logfile or "DCSEXT-IT")
-	self._marker = check.string(marker or "DCEXT_IT")
+	self._marker = check.string(marker or "DCSEXT_IT")
 	self._logger = Logger(self._name, nil, self._logfile)
 	self._passed = 0
 	self._failed = 0

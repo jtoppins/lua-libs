@@ -25,7 +25,7 @@ local function stub_timer()
 end
 
 describe("ITHarness", function()
-	test("default identity emits DCEXT_IT_RESULT markers", function()
+	test("default identity emits DCSEXT_IT_RESULT markers", function()
 		local writes = stub_log()
 		local T = ITHarness()
 
@@ -33,12 +33,12 @@ describe("ITHarness", function()
 		T:fail("y", "oops")
 
 		assert.is_equal(2, #writes)
-		assert.is_equal("DCEXT_IT", writes[1].name)
+		assert.is_equal("DCSEXT_IT", writes[1].name)
 		assert.is_equal(log.INFO, writes[1].level)
-		assert.is_equal("DCEXT_IT_RESULT: PASS x", writes[1].msg)
-		assert.is_equal("DCEXT_IT", writes[2].name)
+		assert.is_equal("DCSEXT_IT_RESULT: PASS x", writes[1].msg)
+		assert.is_equal("DCSEXT_IT", writes[2].name)
 		assert.is_equal(log.INFO, writes[2].level)
-		assert.is_equal("DCEXT_IT_RESULT: FAIL y - oops",
+		assert.is_equal("DCSEXT_IT_RESULT: FAIL y - oops",
 			writes[2].msg)
 	end)
 
@@ -74,7 +74,7 @@ describe("ITHarness", function()
 		scheduled[1].fn(100)
 
 		assert.is_equal(3, #writes)
-		assert.is_equal("DCEXT_IT_SUMMARY: passed=1 failed=1 total=2",
+		assert.is_equal("DCSEXT_IT_SUMMARY: passed=1 failed=1 total=2",
 			writes[3].msg)
 	end)
 
@@ -88,7 +88,7 @@ describe("ITHarness", function()
 		assert.is_equal(103, scheduled[1].at)
 		scheduled[1].fn(100)
 
-		assert.is_equal("DCEXT_IT_SUMMARY: passed=0 failed=0 total=0",
+		assert.is_equal("DCSEXT_IT_SUMMARY: passed=0 failed=0 total=0",
 			writes[1].msg)
 	end)
 
@@ -100,8 +100,8 @@ describe("ITHarness", function()
 		T:run("bad", function() error("boom", 0) end)
 
 		assert.is_equal(2, #writes)
-		assert.is_equal("DCEXT_IT_RESULT: PASS ok", writes[1].msg)
-		assert.is_equal("DCEXT_IT_RESULT: FAIL bad - boom",
+		assert.is_equal("DCSEXT_IT_RESULT: PASS ok", writes[1].msg)
+		assert.is_equal("DCSEXT_IT_RESULT: FAIL bad - boom",
 			writes[2].msg)
 	end)
 
@@ -136,7 +136,7 @@ describe("ITHarness", function()
 		for _, w in ipairs(writes) do
 			assert.is_nil(string.find(w.msg, "_RESULT", 1, true))
 		end
-		assert.is_equal("DCEXT_IT_SUMMARY: passed=0 failed=0 total=0",
+		assert.is_equal("DCSEXT_IT_SUMMARY: passed=0 failed=0 total=0",
 			writes[2].msg)
 	end)
 
@@ -151,14 +151,14 @@ describe("ITHarness", function()
 		scheduled[1].fn(100)
 		scheduled[2].fn(100)
 
-		assert.is_equal("DCEXT_IT_RESULT: PASS step-ok", writes[1].msg)
-		assert.is_equal("DCEXT_IT_RESULT: FAIL step-bad - boom",
+		assert.is_equal("DCSEXT_IT_RESULT: PASS step-ok", writes[1].msg)
+		assert.is_equal("DCSEXT_IT_RESULT: FAIL step-bad - boom",
 			writes[2].msg)
 
 		T:finish()
 		scheduled[3].fn(100)
 
-		assert.is_equal("DCEXT_IT_SUMMARY: passed=1 failed=1 total=2",
+		assert.is_equal("DCSEXT_IT_SUMMARY: passed=1 failed=1 total=2",
 			writes[3].msg)
 	end)
 
@@ -176,8 +176,8 @@ describe("ITHarness", function()
 		scheduled[2].fn(100)
 
 		assert.is_equal(3, #writes)
-		assert.is_equal("DCEXT_IT_RESULT: PASS only-a", writes[1].msg)
-		assert.is_equal("DCEXT_IT_SUMMARY: passed=1 failed=0 total=1",
+		assert.is_equal("DCSEXT_IT_RESULT: PASS only-a", writes[1].msg)
+		assert.is_equal("DCSEXT_IT_SUMMARY: passed=1 failed=0 total=1",
 			writes[2].msg)
 		assert.is_equal("DCT_IT_SUMMARY: passed=0 failed=0 total=0",
 			writes[3].msg)

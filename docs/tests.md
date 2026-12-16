@@ -88,7 +88,7 @@ itself at `Scripts/integrations/`.
 Results are written to `<SAVED_GAMES>/DCS/Logs/DCSEXT-IT.log`.
 
 The parser contract uses a marker prefix; `<PREFIX>` is the harness
-marker, default `DCEXT_IT`:
+marker, default `DCSEXT_IT`:
 
 - per check: `<PREFIX>_RESULT: PASS|FAIL <name>[ - <detail>]`
 - final summary: `<PREFIX>_SUMMARY: passed=N failed=N total=M`
@@ -104,7 +104,7 @@ local T = ITHarness("DCT_IT", "DCT-IT", "DCT_IT")
 ```
 
 All constructor arguments (name, logfile, marker) are optional; the
-defaults are `DCEXT_IT` / `DCSEXT-IT` / `DCEXT_IT`, preserving the
+defaults are `DCSEXT_IT` / `DCSEXT-IT` / `DCSEXT_IT`, preserving the
 suite's own behavior. Methods are called with colons: `T:pass`, `T:fail`,
 `T:run`, `T:check`, `T:schedule`, `T:after`, and `T:finish`. Results then
 land in the consumer's own log file under the consumer's prefix. See
