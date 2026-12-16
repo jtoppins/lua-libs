@@ -49,6 +49,7 @@ endif
 export quiet Q BUILD_VERBOSE
 
 cmd = $(if $(Q),@set -e; echo "$(quiet_cmd_$(1))"; $(cmd_$(1)),$(cmd_$(1)))
+chkprefix = $(if $(INSTALLPREFIX),$(call cmd,$(1)),$(error PREFIX not defined.))
 
 # prefix is used to change the install target
 INSTALLPREFIX = $(if $(PREFIX), "$(PREFIX)"/,)
@@ -107,23 +108,17 @@ generated-docs: $(generated_docs)
 
 PHONY += install mod_install
 mod_install: generated
-	$(if $(PREFIX),$(call cmd,mod_install),$(error PREFIX not defined.))
+	$(call chkprefix,mod_install)
 
-PHONY += install-integration
-install-integration: bundle
-	$(if $(PREFIX),,$(error PREFIX not defined.))
-	@mkdir -p $(SCRIPTS_INSTALL_PATH)/integrations
-	@cp -aL "$(srctree)"/tests/integrations/. \
-		$(SCRIPTS_INSTALL_PATH)/integrations/
-	@$(INSTALL) $(INSTALLFLAGS) -m 644 \
-		"$(srctree)/$(bundle_file)" \
-		$(SCRIPTS_INSTALL_PATH)/$(bundle_file)
+PHONY += itests
+itests: bundle install
+	$(call chkprefix,itests_install)
 
 install: $(install-targets)
 
 PHONY += uninstall
 uninstall:
-	$(if $(PREFIX),$(call cmd,mod_remove),$(error PREFIX not defined.))
+	$(call chkprefix,mod_remove)
 
 PHONY += dist bundle
 dist: bundle $(MODNAME)-$(PROJ_VERSION).zip
@@ -179,6 +174,7 @@ help:
 	@echo '  bundle       - Generate the single-file mission bundle'
 	@echo '  install      - Install mod into the directory specified by'
 	@echo '                 PREFIX'
+	@echo '  itests       - Install integration tests'
 	@echo '  uninstall    - Uninstall mod that was installed to PREFIX'
 	@echo '  dist         - Build a releasable package, including docs'
 	@echo ''
@@ -204,7 +200,7 @@ quiet_cmd_mod_remove  = RM      $@
 		rm -rf $(SCRIPTS_INSTALL_PATH)/$(MODNAME)* \
 			$(SCRIPTS_INSTALL_PATH)/loadplugins.lua
 
-quiet_cmd_mod_install = INSTALL $(MODNAME) PREFIX=$(PREFIX)
+quiet_cmd_mod_install = INSTALL $(MODNAME)
       cmd_mod_install = \
 		mkdir -p $(SCRIPTS_INSTALL_PATH); \
 		mkdir -p $(CONFIGS_INSTALL_PATH); \
@@ -216,6 +212,15 @@ quiet_cmd_mod_install = INSTALL $(MODNAME) PREFIX=$(PREFIX)
 			"$(srctree)"/config/missionplugins.cfg; \
 		find $(SCRIPTS_INSTALL_PATH) \( -name '*.lua.in' \) -type f \
 			-exec rm -rf {} +
+
+quiet_cmd_itests_install = INSTALL itests
+      cmd_itests_install = \
+	mkdir -p $(SCRIPTS_INSTALL_PATH)/integrations; \
+	cp -aL "$(srctree)"/tests/integrations/. \
+		$(SCRIPTS_INSTALL_PATH)/integrations/; \
+	$(INSTALL) $(INSTALLFLAGS) -m 644 \
+		"$(srctree)/$(bundle_file)" \
+		$(SCRIPTS_INSTALL_PATH)/$(bundle_file)
 
 quiet_cmd_rmfiles = CLEAN   $(rm-files)
       cmd_rmfiles = rm -rf $(rm-files)
