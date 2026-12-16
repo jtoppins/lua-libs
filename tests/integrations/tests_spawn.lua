@@ -5,7 +5,7 @@ local M = {}
 function M.run(T)
 	local dcsext = _G.dcsext
 
-	T.run("world.spawn: ground group", function()
+	T:run("world.spawn: ground group", function()
 		local tpl = {
 			countryid = coalition.side.BLUE,
 			category = Unit.Category.GROUND_UNIT,
@@ -30,8 +30,8 @@ function M.run(T)
 		if type(grp) == "function" then
 			grp = grp()
 		end
-		T.check(grp ~= nil, "spawn returned nil")
-		T.check(type(grp.isExist) == "function"
+		T:check(grp ~= nil, "spawn returned nil")
+		T:check(type(grp.isExist) == "function"
 			and grp:isExist() == true,
 			"group not alive")
 		if grp.destroy then

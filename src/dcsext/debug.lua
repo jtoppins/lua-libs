@@ -1,7 +1,11 @@
 -- SPDX-License-Identifier: LGPL-3.0
 
 --- Debug - extensions to lua's debug module.
--- Provides functions for dumping globals and other debug helpers.
+-- Namespace aggregating the debug helpers:
+--
+-- * `dumpTable` - dumps a table to a file as pretty printed JSON
+-- * `ITHarness` - in-game integration test harness that logs
+--   PASS/FAIL results to a dedicated log file
 
 local myio    = require("io")
 local mylfs   = require("lfs")
@@ -29,5 +33,9 @@ function _t.dumpTable(filename, tbl)
 	hfile:write(json:encode_pretty(tbl))
 	hfile:close()
 end
+
+--- In-game integration test harness.
+-- @see dcsext.debug.ITHarness
+_t.ITHarness = require("dcsext.debug.ITHarness")
 
 return _t

@@ -2,7 +2,12 @@
 
 --- Auto-loads and runs all DCS integration test modules.
 
-local T = require("integrations.harness")
+local dcsext = _G.dcsext
+if dcsext == nil or dcsext.debug == nil
+	or dcsext.debug.ITHarness == nil then
+	error("dcsext not loaded before integrations.runner", 2)
+end
+local T = dcsext.debug.ITHarness()
 
 local modules = {
 	require("integrations.tests_command"),
@@ -21,11 +26,11 @@ local function run_all()
 		if type(mod.run) == "function" then
 			local ok, err = pcall(mod.run, T)
 			if not ok then
-				T.fail("runner", err)
+				T:fail("runner", err)
 			end
 		end
 	end
-	T.finish(10)
+	T:finish(10)
 end
 
-T.schedule(5, run_all)
+T:schedule(5, run_all)
