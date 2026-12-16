@@ -76,7 +76,9 @@ end
 
 --- Report a skipped check. Skipped checks are neither pass nor
 -- fail; they are counted in the summary as `skipped` and
--- included in `total`.
+-- included in `total`. Report skips directly while registering
+-- tests, never from inside a `run` body: `run` reports a pass
+-- after the body returns, which would double-report the check.
 -- @param name check name
 -- @param detail optional detail appended to the result line as
 --   " - detail"

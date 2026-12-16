@@ -17,6 +17,7 @@ local modules = {
 	require("integrations.tests_life"),
 	require("integrations.tests_ui"),
 	require("integrations.tests_spawn"),
+	require("integrations.tests_template"),
 	require("integrations.tests_weapon"),
 	require("integrations.tests_bundle"),
 }
