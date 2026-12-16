@@ -58,6 +58,9 @@ provide as much detail about the problem or feature as possible. New
 development is done in feature branches which are eventually merged into
 `master`, base your features and fixes off `master`.
 
+Tests are documented on the
+[Tests](https://jtoppins.github.io/lua-libs/tests/) page.
+
 ### Setup the Development Environment
 
 The easiest way to setup the development environment is to use Windows
