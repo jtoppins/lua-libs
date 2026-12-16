@@ -732,7 +732,7 @@ describe("parking", function()
 		assert.is.equal(2, unit.parking)
 	end)
 
-	test("TO_AC false spots skipped", function()
+	test("TO_AC false spots still used", function()
 		local spot1 = {
 			Term_Index = 1, Term_Type = 72, TO_AC = false,
 			vTerminalPos = { x = 1, y = 2, z = 3 },
@@ -746,7 +746,9 @@ describe("parking", function()
 		Template.parkUnit(unit, airbase, nil, {
 			allowedTermTypes = { 72 },
 		})
-		assert.is.equal(2, unit.parking)
+		-- TO_AC only marks take-off capability; real map data
+		-- has it false on usable parking spots
+		assert.is.equal(1, unit.parking)
 	end)
 
 	test("no parking spots errors", function()

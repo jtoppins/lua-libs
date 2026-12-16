@@ -205,6 +205,23 @@ local function hasType(list, value)
 	return false
 end
 
+-- Ramp types for spawn: observed types excluding runway (16)
+-- when any other type exists, so ramp spawns do not sit on
+-- runway terminals.
+local function rampTypes(spots)
+	local list = spotTypeList(spots)
+	if hasType(list, 16) and #list > 1 then
+		local filtered = {}
+		for _, t in ipairs(list) do
+			if t ~= 16 then
+				filtered[#filtered + 1] = t
+			end
+		end
+		return filtered
+	end
+	return list
+end
+
 -- One-line histogram of a spot snapshot for the diagnostic line.
 local function spotSummary(spots)
 	local counts = {}
@@ -455,7 +472,7 @@ local function registerSpawnTests(T)
 			units = { Template.aircraft("u", AIRCRAFT_TYPE,
 				0, 0) } },
 			{ spawnType = Template.SpawnType.RAMP_COLD,
-				allowedTermTypes = spotTypeList(spots) })
+				allowedTermTypes = rampTypes(spots) })
 		t:uncontrolled(true)
 		local grp = t:spawnAtAirbase(batumi)
 		track(grp)
@@ -475,7 +492,7 @@ local function registerSpawnTests(T)
 			units = { Template.aircraft("u", AIRCRAFT_TYPE,
 				0, 0) } },
 			{ spawnType = Template.SpawnType.RAMP_HOT,
-				allowedTermTypes = spotTypeList(spots) })
+				allowedTermTypes = rampTypes(spots) })
 		local grp = t:spawnAtAirbase(batumi)
 		track(grp)
 		T:check(isAlive(grp), "hot spawn failed")
@@ -545,7 +562,7 @@ local function registerSpawnTests(T)
 	T:run("template: parking shortage", function()
 		local batumi = anchor("Batumi")
 		local spots = airbaseSpots(batumi)
-		local list = spotTypeList(spots)
+		local list = rampTypes(spots)
 
 		-- reference: a single aircraft fits the observed spot
 		-- supply; uncontrolled so it stays put
@@ -851,7 +868,7 @@ local function registerCollisionTests(T)
 			units = { Template.aircraft("u", AIRCRAFT_TYPE,
 				0, 0, { payload = pl }) } },
 			{ spawnType = Template.SpawnType.RAMP_COLD,
-				allowedTermTypes = spotTypeList(spots) })
+				allowedTermTypes = rampTypes(spots) })
 		t:uncontrolled(true)
 		local grp = t:spawnAtAirbase(batumi)
 		track(grp)
