@@ -4,10 +4,12 @@
 local pkgname = "dcsext"
 local _G      = _G
 
--- Prevent duplicate loading
+-- Prevent duplicate loading; a second load is a no-op that returns
+-- the already registered module.
 if _G[pkgname] ~= nil then
-	error(string.format("package: `%s` already exists, skipping...",
+	env.info(string.format("%s: already loaded, skipping duplicate load",
 		pkgname))
+	return _G[pkgname]
 end
 
 -- Define the module table with submodules
