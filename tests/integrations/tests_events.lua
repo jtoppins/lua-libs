@@ -8,6 +8,7 @@ function M.run(T)
 	T:run("EventHandler: register and unregister", function()
 		local obj = {}
 		function obj.onEvent(_self, _event) end
+		obj._logger = dcsext.env.Logger.getByName("DCSEXT_IT")
 		dcsext.interfaces.EventHandler.__init(obj)
 		obj:register()
 		obj:unregister()
@@ -22,6 +23,7 @@ function M.run(T)
 				received = true
 			end
 		end
+		handler._logger = dcsext.env.Logger.getByName("DCSEXT_IT")
 		dcsext.interfaces.EventHandler.__init(handler)
 		handler:register()
 		dcsext.world.notify({ id = 999, time = 0 })

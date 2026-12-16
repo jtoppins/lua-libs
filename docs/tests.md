@@ -118,6 +118,10 @@ library only; the suite runner cannot run there because the sanitized
 mission environment has no `require`. Loading the bundle when the
 library is already present is a harmless no-op.
 
+`env.terrain` is omitted by the standalone bundle but present when the
+source tree loads through the MissionScripting hook, and the suite's
+terrain check accepts either.
+
 ### Upgrading from older installs
 
 Installs made before the library promotion may still contain an inert

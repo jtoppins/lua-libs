@@ -20,9 +20,11 @@ function M.run(T)
 		end
 	end)
 
-	T:run("bundle: terrain omitted", function()
-		T:check(dcsext.env.terrain == nil,
-			"terrain present")
+	-- nil in the standalone bundle, a loaded module via the source hook
+	T:run("bundle: terrain omitted or loaded", function()
+		local terrain = dcsext.env.terrain
+		T:check(terrain == nil or type(terrain) == "table",
+			"terrain neither nil nor table")
 	end)
 
 	T:run("bundle: basic calls work", function()
