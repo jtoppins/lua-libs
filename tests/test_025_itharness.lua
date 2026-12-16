@@ -57,7 +57,7 @@ describe("ITHarness", function()
 		assert.is_equal("DCT_IT_RESULT: PASS a", writes[1].msg)
 		assert.is_equal("DCT_IT_RESULT: FAIL b - bad", writes[2].msg)
 		assert.is_equal(log.INFO, writes[3].level)
-		assert.is_equal("DCT_IT_SUMMARY: passed=1 failed=1 total=2",
+		assert.is_equal("DCT_IT_SUMMARY: passed=1 failed=1 skipped=0 total=2",
 			writes[3].msg)
 	end)
 
@@ -74,7 +74,7 @@ describe("ITHarness", function()
 		scheduled[1].fn(100)
 
 		assert.is_equal(3, #writes)
-		assert.is_equal("DCSEXT_IT_SUMMARY: passed=1 failed=1 total=2",
+		assert.is_equal("DCSEXT_IT_SUMMARY: passed=1 failed=1 skipped=0 total=2",
 			writes[3].msg)
 	end)
 
@@ -88,7 +88,7 @@ describe("ITHarness", function()
 		assert.is_equal(103, scheduled[1].at)
 		scheduled[1].fn(100)
 
-		assert.is_equal("DCSEXT_IT_SUMMARY: passed=0 failed=0 total=0",
+		assert.is_equal("DCSEXT_IT_SUMMARY: passed=0 failed=0 skipped=0 total=0",
 			writes[1].msg)
 	end)
 
@@ -103,6 +103,34 @@ describe("ITHarness", function()
 		assert.is_equal("DCSEXT_IT_RESULT: PASS ok", writes[1].msg)
 		assert.is_equal("DCSEXT_IT_RESULT: FAIL bad - boom",
 			writes[2].msg)
+	end)
+
+	test("skip emits SKIP marker and counts in summary", function()
+		local writes = stub_log()
+		local scheduled = stub_timer()
+		local T = ITHarness()
+
+		T:skip("env", "wrong theatre")
+		T:pass("ok")
+		T:fail("bad", "oops")
+		T:finish()
+		scheduled[1].fn(100)
+
+		assert.is_equal(4, #writes)
+		assert.is_equal("DCSEXT_IT_RESULT: SKIP env - wrong theatre",
+			writes[1].msg)
+		assert.is_equal("DCSEXT_IT_SUMMARY: passed=1 failed=1 skipped=1 total=3",
+			writes[4].msg)
+	end)
+
+	test("skip without detail omits suffix", function()
+		local writes = stub_log()
+		local T = ITHarness()
+
+		T:skip("env")
+
+		assert.is_equal(1, #writes)
+		assert.is_equal("DCSEXT_IT_RESULT: SKIP env", writes[1].msg)
 	end)
 
 	test("check raises supplied or default message", function()
@@ -136,7 +164,7 @@ describe("ITHarness", function()
 		for _, w in ipairs(writes) do
 			assert.is_nil(string.find(w.msg, "_RESULT", 1, true))
 		end
-		assert.is_equal("DCSEXT_IT_SUMMARY: passed=0 failed=0 total=0",
+		assert.is_equal("DCSEXT_IT_SUMMARY: passed=0 failed=0 skipped=0 total=0",
 			writes[2].msg)
 	end)
 
@@ -158,7 +186,7 @@ describe("ITHarness", function()
 		T:finish()
 		scheduled[3].fn(100)
 
-		assert.is_equal("DCSEXT_IT_SUMMARY: passed=1 failed=1 total=2",
+		assert.is_equal("DCSEXT_IT_SUMMARY: passed=1 failed=1 skipped=0 total=2",
 			writes[3].msg)
 	end)
 
@@ -177,9 +205,9 @@ describe("ITHarness", function()
 
 		assert.is_equal(3, #writes)
 		assert.is_equal("DCSEXT_IT_RESULT: PASS only-a", writes[1].msg)
-		assert.is_equal("DCSEXT_IT_SUMMARY: passed=1 failed=0 total=1",
+		assert.is_equal("DCSEXT_IT_SUMMARY: passed=1 failed=0 skipped=0 total=1",
 			writes[2].msg)
-		assert.is_equal("DCT_IT_SUMMARY: passed=0 failed=0 total=0",
+		assert.is_equal("DCT_IT_SUMMARY: passed=0 failed=0 skipped=0 total=0",
 			writes[3].msg)
 	end)
 

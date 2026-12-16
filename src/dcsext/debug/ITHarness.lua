@@ -7,10 +7,11 @@
 --
 -- The harness emits a fixed cross-project marker contract: every
 -- check logs the per-check line
--- `<PREFIX>_RESULT: PASS|FAIL <name>` with an optional
+-- `<PREFIX>_RESULT: PASS|FAIL|SKIP <name>` with an optional
 -- ` - <detail>` suffix, and the final summary logs the line
--- `<PREFIX>_SUMMARY: passed=N failed=N total=M`, where
--- `<PREFIX>` is the marker string passed to the constructor.
+-- `<PREFIX>_SUMMARY: passed=N failed=N skipped=N total=M`, where
+-- `total` is `passed + failed + skipped`, and `<PREFIX>` is the
+-- marker string passed to the constructor.
 -- @classmod dcsext.debug.ITHarness
 
 local class = require("dcsext.class")
@@ -28,10 +29,11 @@ local function emit_result(logger, marker, status, name, detail)
 end
 
 -- Log the final summary line for marker.
-local function emit_summary(logger, marker, passed, failed)
+local function emit_summary(logger, marker, passed, failed, skipped)
 	logger:info("%s", string.format(
-		"%s_SUMMARY: passed=%d failed=%d total=%d",
-		marker, passed, failed, passed + failed))
+		"%s_SUMMARY: passed=%d failed=%d skipped=%d total=%d",
+		marker, passed, failed, skipped,
+		passed + failed + skipped))
 end
 
 local ITHarness = class("ITHarness")
@@ -51,6 +53,7 @@ function ITHarness:__init(name, logfile, marker)
 	self._logger = Logger(self._name, nil, self._logfile)
 	self._passed = 0
 	self._failed = 0
+	self._skipped = 0
 end
 
 --- Report a passing check and count it in the summary.
@@ -69,6 +72,19 @@ end
 function ITHarness:fail(name, detail)
 	self._failed = self._failed + 1
 	emit_result(self._logger, self._marker, "FAIL", name, detail)
+end
+
+--- Report a skipped check. Skipped checks are neither pass nor
+-- fail; they are counted in the summary as `skipped` and
+-- included in `total`. Report skips directly while registering
+-- tests, never from inside a `run` body: `run` reports a pass
+-- after the body returns, which would double-report the check.
+-- @param name check name
+-- @param detail optional detail appended to the result line as
+--   " - detail"
+function ITHarness:skip(name, detail)
+	self._skipped = self._skipped + 1
+	emit_result(self._logger, self._marker, "SKIP", name, detail)
 end
 
 --- Run fn once and report the outcome as a pass or a fail.
@@ -128,13 +144,15 @@ function ITHarness:after(delay, name, fn)
 	end)
 end
 
---- Schedule the final summary line after a grace delay.
+--- Schedule the final summary line after a grace delay. The
+-- summary reports passed, failed and skipped counts; `total` is
+-- the sum of all three.
 -- @param delay seconds to wait before logging the summary,
 --   defaults to 10
 function ITHarness:finish(delay)
 	self:schedule(delay or 10, function()
 		emit_summary(self._logger, self._marker,
-			self._passed, self._failed)
+			self._passed, self._failed, self._skipped)
 	end)
 end
 

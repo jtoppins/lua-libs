@@ -575,16 +575,15 @@ local spawnOwned
 
 --- Spawn this template at an airbase.
 -- Land airbases select parking spots via getParking(true), filtered
--- by allowedTermTypes (Term_Type) and excluding spots with
--- TO_AC == false. Aircraft carrier spawns ignore parking options
--- entirely: the game auto-assigns a deck spot from the carrier's
--- position. The takeoff waypoint is always bound to the airbase:
--- when no route is attached a default one is built, and an attached
--- route is copied per spawn and fixed up so its first waypoint is
--- a takeoff waypoint with the airbase link key (a non takeoff first
--- waypoint is prefixed with a built one). Templates without unit
--- tables (single statics) ignore the airbase and spawn at their
--- original coordinates.
+-- by allowedTermTypes (Term_Type). Aircraft carrier spawns ignore
+-- parking options entirely: the game auto-assigns a deck spot from
+-- the carrier's position. The takeoff waypoint is always bound to
+-- the airbase: when no route is attached a default one is built, and
+-- an attached route is copied per spawn and fixed up so its first
+-- waypoint is a takeoff waypoint with the airbase link key (a non
+-- takeoff first waypoint is prefixed with a built one). Templates
+-- without unit tables (single statics) ignore the airbase and spawn
+-- at their original coordinates.
 -- @param airbase DCS Airbase object
 -- @param opts spawn and parking overrides
 -- @return spawned DCS object
@@ -1066,9 +1065,8 @@ local function getParkingList(airbase, opts)
 	end
 	local filtered = {}
 	for _, spot in ipairs(spots) do
-		if spot.TO_AC ~= false and
-		   isAllowedTermType(opts.allowedTermTypes, spot.Term_Type)
-		then
+		if isAllowedTermType(opts.allowedTermTypes,
+			spot.Term_Type) then
 			table.insert(filtered, spot)
 		end
 	end
@@ -1138,7 +1136,7 @@ end
 
 --- Edit multiple unit tables for parking spots.
 -- Spots are assigned in order from getParking(available) filtered by
--- allowedTermTypes and excluding spots with TO_AC == false.
+-- allowedTermTypes.
 -- @param units array of unit definition tables
 -- @param airbase DCS Airbase object
 -- @param opts optional overrides
