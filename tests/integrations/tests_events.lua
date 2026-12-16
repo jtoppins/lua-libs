@@ -5,16 +5,16 @@ local M = {}
 function M.run(T)
 	local dcsext = _G.dcsext
 
-	T.run("EventHandler: register and unregister", function()
+	T:run("EventHandler: register and unregister", function()
 		local obj = {}
 		function obj.onEvent(_self, _event) end
 		dcsext.interfaces.EventHandler.__init(obj)
 		obj:register()
 		obj:unregister()
-		T.check(true, "ok")
+		T:check(true, "ok")
 	end)
 
-	T.schedule(0.5, function()
+	T:schedule(0.5, function()
 		local received = false
 		local handler = {}
 		function handler.onEvent(_self, event)
@@ -25,9 +25,9 @@ function M.run(T)
 		dcsext.interfaces.EventHandler.__init(handler)
 		handler:register()
 		dcsext.world.notify({ id = 999, time = 0 })
-		T.after(1, "EventHandler: custom event delivered", function()
+		T:after(1, "EventHandler: custom event delivered", function()
 			handler:unregister()
-			T.check(received, "event not received")
+			T:check(received, "event not received")
 		end)
 	end)
 end
