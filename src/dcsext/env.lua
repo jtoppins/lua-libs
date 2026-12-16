@@ -15,8 +15,7 @@ local _t = {}
 -- @return nil on error otherwise data in the requested type
 function _t.doRPC(ctx, cmd, valtype)
 	local logger = Logger.getByName("DCSEX")
-	local status, errmsg =
-		net.dostring_in(ctx, string.format("%q", cmd))
+	local status, errmsg = net.dostring_in(ctx, cmd)
 
 	if not status then
 		logger:error("rpc failed in context(%s): %s", ctx, errmsg)
