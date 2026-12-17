@@ -74,6 +74,9 @@ files["api/*"] = {
 		"Disposition",
 		"Spot",
 		"Warehouse",
+		"console",
+		"log",
+		"dcs",
 	},
 }
 

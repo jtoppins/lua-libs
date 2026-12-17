@@ -76,6 +76,7 @@ LUADOC_OPTS           = $(if $(Q),-q) -i
 GREP                  = grep
 GREP_OPTS             = $(if $(Q),-q)
 GENBUNDLE             = $(srctree)/scripts/genbundle
+APIDIFF               = $(srctree)/scripts/apidiff
 TZ                    = "UTC 0"
 DISTPREFIX            := .build
 SCRIPTS_INSTALL_PATH  = $(INSTALLPREFIX)Scripts
@@ -137,8 +138,12 @@ shadowed:
 
 syntax: generated
 	$(Q)$(LUACHECK) $(LUACHECK_OPTS) src tests scripts/gendocs \
-		$(GENBUNDLE)
+		$(GENBUNDLE) $(APIDIFF)
 	$(Q)git diff --check
+
+.PHONY += apidiff
+apidiff:
+	$(Q)$(APIDIFF)
 
 tests: generated bundle
 	$(Q)(cd tests; $(LUATESTS))
@@ -170,6 +175,7 @@ help:
 	@echo '  shadowed     - Grep code base for locals shadowing DCS globals'
 	@echo '  syntax       - Run luacheck lint checker'
 	@echo '  tests        - Run unit tests'
+	@echo '  apidiff      - Compare api/ stubs against the DCS env dump'
 	@echo '  docs         - Build documentation'
 	@echo '  bundle       - Generate the single-file mission bundle'
 	@echo '  install      - Install mod into the directory specified by'

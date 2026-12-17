@@ -1,0 +1,578 @@
+#!/usr/bin/env lua5.1
+
+-- SPDX-License-Identifier: LGPL-3.0
+
+--- apidiff - compare the api/ stubs against a DCS environment dump.
+--
+-- The environment dumps live on the `dcs-env-dump` branch under
+-- `env-dumps/`.  By default the newest dump (DCS 2.9.23) is read
+-- straight from git and used as ground truth; `--new` and `--old`
+-- take file paths instead.  `--delta` additionally reports the
+-- members that exist in the new dump but not in the old one.
+--
+-- Usage:
+--   scripts/apidiff [--new FILE] [--old FILE] [--delta] [--verbose]
+--
+-- Every difference is checked against the classification tables
+-- below; the script exits non-zero when any difference is left
+-- unclassified.
+
+local DUMP_REF = "dcs-env-dump"
+local DUMP_NEW = "env-dumps/dcs-env-dump-202601.json"
+local DUMP_OLD = "env-dumps/dcs-env-dump.json"
+local MISSING_DUMP = "__APIDIFF_NO_DUMP__"
+
+local USAGE = [[
+usage: apidiff [--new FILE] [--old FILE] [--delta] [--verbose]
+
+Compare the api/ stubs against a DCS environment dump (default:
+the dcs-env-dump branch).  --delta reports members that changed
+between the old and the new dump.  --verbose also lists the
+differences that are classified as acceptable.
+
+Exits non-zero when an unclassified difference is found.
+]]
+
+--- Differences accepted on the dump side, keyed by dotted path.
+local MISSING_PATHS = {
+	-- filled in by the game at runtime
+	["CAP_packages"] = "runtime data",
+	["cache"] = "runtime data",
+	["db_path"] = "runtime data",
+	["scorelist"] = "runtime data",
+	["troopsPath"] = "runtime data",
+	["ED_FINAL_VERSION"] = "runtime data",
+	["ED_PUBLIC_AVAILABLE"] = "runtime data",
+	["_APP_VERSION"] = "runtime data",
+	["_ARCHITECTURE"] = "runtime data",
+	-- globals injected by the running mission script
+	["addPackage"] = "mission-origin global",
+	["checkCAPSync"] = "mission-origin global",
+	["class"] = "mission-origin global",
+	["doZipFile"] = "mission-origin global",
+	["forceAttackGroup"] = "mission-origin global",
+	["merge_all_units_to_AGGRESSORS"] = "mission-origin global",
+	["safe_require"] = "mission-origin global",
+	["setFlightCurrentWP"] = "mission-origin global",
+	-- environment details outside the stub surface
+	["dcsex"] = "provided by the old dcsex library",
+	["dcsext"] = "provided by src/dcsext.lua",
+	["minizip"] = "not available after sanitization",
+	["env.mission"] = "mission data",
+	["env.warehouses"] = "warehouse data",
+	["world.eventHandlers"] = "runtime registry",
+	["world.persistenceHandlers"] = "runtime registry",
+}
+
+--- Class bookkeeping keys the stubs do not carry (any depth).
+local MISSING_KEYS = {
+	__eq = "class internal",
+	__index = "class internal",
+	__le = "class internal",
+	__lt = "class internal",
+	__newindex = "class internal",
+	__tonumber = "class internal",
+	className_ = "class internal",
+	parentClass_ = "class internal",
+	tonumber = "class internal",
+	database_ = "class internal",
+}
+
+--- Differences accepted on the stub side, keyed by dotted path.
+local EXTRA_PATHS = {
+	["dcs"] = "absent from the dump; kept unverified",
+}
+
+--- Tables compared for presence only (game-generated bulk data).
+local PRESENCE_ONLY = {
+	["country.by_idx"] = true,
+	["country.by_country"] = true,
+}
+
+--- Lua standard library tables, excluded on both sides: the dumps
+-- reflect the DCS flavour of Lua 5.1, not the stubs.
+local SKIP_SUBTREE = {
+	math = true,
+	string = true,
+	table = true,
+	coroutine = true,
+	debug = true,
+	_G = true,
+}
+
+local NUMERIC_KEY = "^%-?%d+$"
+local PLACE, ESC_Q, ESC_B = "\3", "\1", "\2"
+local NULL_MARK = '"@@null"'
+local RECURSIVE_MARK = '"@@recursive"'
+
+local report = { bad = {}, allowed = {} }
+
+local function key_order(a, b)
+	a, b = tostring(a), tostring(b)
+	return a < b
+end
+
+local function child_path(path, key)
+	if path == "" then return tostring(key) end
+	return path .. "." .. tostring(key)
+end
+
+local function emit(status, path, detail, why)
+	local line = string.format("%-8s %s%s", status, path, detail or "")
+	if why then
+		report.allowed[#report.allowed + 1] =
+			line .. "  [" .. why .. "]"
+	else
+		report.bad[#report.bad + 1] = line
+	end
+end
+
+--- Map the dump's function/recursion markers onto a type name.
+local function kind(v)
+	if v == "@@null" then return "function" end
+	if v == "@@recursive" then return "table" end
+	return type(v)
+end
+
+local function show(v)
+	local t = kind(v)
+	if t == "table" or t == "function" then return t end
+	if type(v) == "string" then return string.format("%q", v) end
+	return tostring(v)
+end
+
+local function classify_missing(path)
+	local why = MISSING_PATHS[path]
+	if why then return why end
+	local key = path:match("[^%.]+$")
+	return key and MISSING_KEYS[key] or nil
+end
+
+local function classify_extra(path, parent)
+	local why = EXTRA_PATHS[path]
+	if why then return why end
+	if parent and parent.__index ~= nil then
+		return "inherited class member"
+	end
+	return nil
+end
+
+--- True when both sides hold the same scalar value.
+local function scalar_equal(dv, av)
+	return type(av) ~= "table" and type(av) ~= "function"
+		and av == dv
+end
+
+local function repo_root()
+	local script = (arg and arg[0]) or "scripts/apidiff"
+	local found = script:match("^(.*)[/\\]scripts[/\\][^/\\]+$")
+	if found == nil or found == "" then found = "." end
+	local probe = io.open(found .. "/api/dcs-world-api.lua", "r")
+	if probe then
+		probe:close()
+		return found
+	end
+	local pipe = io.popen("git rev-parse --show-toplevel 2>/dev/null")
+	local top = pipe and pipe:read("*l")
+	if pipe then pipe:close() end
+	if top and top ~= "" then return top end
+	return found
+end
+
+local root = repo_root()
+package.path = table.concat({
+	root .. "/src/?.lua",
+	root .. "/api/?.lua",
+	package.path,
+}, ";")
+local json = require("dcsext.json")
+
+local recurse
+
+--- Compare one dump value against the stub value at the same path.
+local function compare(dv, av, path)
+	if av == nil then
+		emit("MISSING", path, " (" .. kind(dv) .. ")",
+			classify_missing(path))
+		return
+	end
+	local dk, ak = kind(dv), kind(av)
+	if dk == "function" then
+		if ak ~= "function" then
+			emit("MISMATCH", path, ": dump=function api=" .. ak)
+		end
+		return
+	end
+	if dk == "table" then
+		if ak ~= "table" then
+			emit("MISMATCH", path, ": dump=table api=" .. ak)
+		elseif dv ~= "@@recursive"
+			and not PRESENCE_ONLY[path] then
+			recurse(dv, av, path)
+		end
+		return
+	end
+	if scalar_equal(dv, av) then return end
+	emit("MISMATCH", path,
+		": dump=" .. show(dv) .. " api=" .. show(av))
+end
+
+--- Compare the members of two tables at the same path.
+recurse = function(dv, av, path)
+	local keys = {}
+	for k in pairs(dv) do keys[#keys + 1] = k end
+	table.sort(keys, key_order)
+	for i = 1, #keys do
+		local k = keys[i]
+		if not SKIP_SUBTREE[k] then
+			compare(dv[k], av[k], child_path(path, k))
+		end
+	end
+	local extra = {}
+	for k in pairs(av) do
+		if dv[k] == nil then extra[#extra + 1] = k end
+	end
+	table.sort(extra, key_order)
+	for i = 1, #extra do
+		local k = extra[i]
+		local child = child_path(path, k)
+		emit("EXTRA", child, " (" .. type(av[k]) .. ")",
+			classify_extra(child, dv))
+	end
+end
+
+--- JSON object keys arrive as strings while the stubs use numbers
+-- for the same keys (country.name[15]); convert numeric string keys
+-- to numbers on both sides so they compare equal.  Conversion is
+-- skipped for a table where it would collide with an existing key.
+local function numeric_keys(t)
+	local conv, targets = {}, {}
+	for k in pairs(t) do
+		if type(k) == "string" and k:match(NUMERIC_KEY) then
+			local n = tonumber(k)
+			if targets[n] or t[n] ~= nil then return nil end
+			targets[n] = true
+			conv[#conv + 1] = { k, n }
+		end
+	end
+	return conv
+end
+
+local function normalize_keys(t, seen)
+	if type(t) ~= "table" or seen[t] then return end
+	seen[t] = true
+	local conv = numeric_keys(t)
+	if conv then
+		for i = 1, #conv do
+			t[conv[i][2]] = t[conv[i][1]]
+			t[conv[i][1]] = nil
+		end
+	end
+	for _, v in pairs(t) do
+		normalize_keys(v, seen)
+	end
+end
+
+--- Decode a dump: mask string literals, rewrite the bare `null`
+-- function markers and recursive reference markers into quoted
+-- sentinels, then hand the result to the JSON decoder.
+local function decode_dump(text)
+	local store, n = {}, 0
+	local function mask_escapes(t)
+		return (t:gsub("\\(.)", function(c)
+			if c == '"' then return ESC_Q end
+			if c == "\\" then return ESC_B end
+			return "\\" .. c
+		end))
+	end
+	local masked = mask_escapes(text)
+	masked = masked:gsub('"[^"]*"', function(s)
+		n = n + 1
+		store[n] = s
+		return PLACE .. n .. PLACE
+	end)
+	masked = masked:gsub("null", NULL_MARK)
+	masked = masked:gsub("recursive reference table: [0-9A-F]+",
+		RECURSIVE_MARK)
+	local out = masked:gsub("\3(%d+)\3", function(i)
+		return store[tonumber(i)]
+	end)
+	out = out:gsub("\1", '\\"')
+	out = out:gsub("\2", "\\\\")
+	local ok, dump = pcall(json.decode, json, out)
+	if not ok then return nil, tostring(dump) end
+	return dump
+end
+
+local function read_file(path)
+	local f, err = io.open(path, "r")
+	if not f then return nil, err end
+	local text = f:read("*all")
+	f:close()
+	return text
+end
+
+local function git_show(ref, path)
+	local cmd = string.format(
+		"git -C '%s' show '%s:%s' 2>/dev/null || echo %s",
+		root:gsub("'", "'\\''"), ref, path, MISSING_DUMP)
+	local pipe, err = io.popen(cmd, "r")
+	if not pipe then return nil, err end
+	local text = pipe:read("*all")
+	pipe:close()
+	if text:find(MISSING_DUMP, 1, true) then return nil end
+	return text
+end
+
+local function load_dump(text, label)
+	local dump, err = decode_dump(text)
+	if not dump then
+		io.stderr:write("apidiff: cannot decode " .. label ..
+			": " .. err .. "\n")
+		return nil
+	end
+	return dump
+end
+
+local function load_new_dump(opts)
+	if opts.new then
+		local text, err = read_file(opts.new)
+		if not text then
+			io.stderr:write("apidiff: " .. err .. "\n")
+			return nil
+		end
+		return load_dump(text, opts.new)
+	end
+	local text = git_show(DUMP_REF, DUMP_NEW)
+	if not text then
+		io.stderr:write("apidiff: cannot read " .. DUMP_REF ..
+			":" .. DUMP_NEW .. "\n" ..
+			"        fetch the branch or pass --new FILE\n")
+		return nil
+	end
+	return load_dump(text, DUMP_REF .. ":" .. DUMP_NEW)
+end
+
+local function load_old_dump(opts)
+	if opts.old then
+		local text, err = read_file(opts.old)
+		if not text then
+			io.stderr:write("apidiff: " .. err .. "\n")
+			return nil
+		end
+		return load_dump(text, opts.old)
+	end
+	local text = git_show(DUMP_REF, DUMP_OLD)
+	if not text then
+		io.stderr:write("apidiff: cannot read " .. DUMP_REF ..
+			":" .. DUMP_OLD .. "\n")
+		return nil
+	end
+	return load_dump(text, DUMP_REF .. ":" .. DUMP_OLD)
+end
+
+local function delta_class(ov, nv)
+	if ov == nil then return "new" end
+	if nv == nil then return "removed" end
+	if kind(ov) == "table" and kind(nv) == "table"
+		and ov ~= "@@recursive" and nv ~= "@@recursive" then
+		return "recurse"
+	end
+	if ov ~= nv then return "changed" end
+	return "same"
+end
+
+local function delta_skip(path)
+	return SKIP_SUBTREE[path:match("[^%.]+$")]
+		or PRESENCE_ONLY[path]
+		or classify_missing(path) ~= nil
+end
+
+local delta_scan
+
+local function delta_one(ov, nv, child, out, seen)
+	local cls = delta_class(ov, nv)
+	if cls == "new" then
+		out[#out + 1] = "NEW      " .. child
+	elseif cls == "removed" then
+		out[#out + 1] = "REMOVED  " .. child
+	elseif cls == "changed" then
+		out[#out + 1] = string.format(
+			"CHANGED  %s: %s -> %s", child,
+			show(ov), show(nv))
+	elseif cls == "recurse" then
+		delta_scan(ov, nv, child, out, seen)
+	end
+end
+
+delta_scan = function(old, new, path, out, seen)
+	if seen[new] then return end
+	seen[new] = true
+	local keys = {}
+	for k in pairs(new) do keys[#keys + 1] = k end
+	for k in pairs(old) do
+		if new[k] == nil then keys[#keys + 1] = k end
+	end
+	table.sort(keys, key_order)
+	for i = 1, #keys do
+		local k = keys[i]
+		local child = child_path(path, k)
+		if not delta_skip(child) then
+			delta_one(old[k], new[k], child, out, seen)
+		end
+	end
+end
+
+local function report_delta(old, new)
+	normalize_keys(old, {})
+	local out = {}
+	delta_scan(old, new, "", out, {})
+	if #out == 0 then
+		print("delta: no member changes")
+		return
+	end
+	print("delta: " .. DUMP_OLD .. " -> " .. DUMP_NEW)
+	for i = 1, #out do print(out[i]) end
+end
+
+local function load_stubs()
+	local pristine = {}
+	for k in pairs(_G) do pristine[k] = true end
+	local ok, err = pcall(dofile, root .. "/api/dcs-world-api.lua")
+	if not ok then
+		io.stderr:write("apidiff: api/dcs-world-api.lua failed: "
+			.. tostring(err) .. "\n")
+		return nil
+	end
+	local terrain
+	ok, terrain = pcall(dofile, root .. "/api/terrain.lua")
+	if not ok then
+		io.stderr:write("apidiff: api/terrain.lua failed: "
+			.. tostring(terrain) .. "\n")
+		return nil
+	end
+	local introduced = {}
+	for k in pairs(_G) do
+		if not pristine[k] then introduced[#introduced + 1] = k end
+	end
+	return terrain, introduced
+end
+
+--- Bring the numeric-string keys of both sides onto number keys.
+local function normalize_sides(dump, terrain, introduced)
+	local seen = {}
+	for k in pairs(dump) do
+		local v = _G[k]
+		if type(v) == "table" then normalize_keys(v, seen) end
+	end
+	for _, k in ipairs(introduced) do
+		local v = _G[k]
+		if type(v) == "table" then normalize_keys(v, seen) end
+	end
+	normalize_keys(terrain, seen)
+	normalize_keys(dump, {})
+end
+
+--- Compare every top-level dump member against the stubs.
+local function compare_top(dump)
+	local keys = {}
+	for k in pairs(dump) do keys[#keys + 1] = k end
+	table.sort(keys, key_order)
+	for i = 1, #keys do
+		local k = keys[i]
+		if k ~= "terrain" and not SKIP_SUBTREE[k] then
+			compare(dump[k], _G[k], tostring(k))
+		end
+	end
+end
+
+--- Report globals the stubs introduce that the dump lacks.
+local function report_extras(dump, introduced)
+	local extra = {}
+	for _, k in ipairs(introduced) do
+		if dump[k] == nil then extra[#extra + 1] = k end
+	end
+	table.sort(extra, key_order)
+	for i = 1, #extra do
+		local k = extra[i]
+		emit("EXTRA", k, " (" .. type(_G[k]) .. ")",
+			classify_extra(k, nil))
+	end
+end
+
+--- Compare the stub surface against the dump.
+local function compare_all(dump, terrain, introduced)
+	normalize_sides(dump, terrain, introduced)
+	compare_top(dump)
+	report_extras(dump, introduced)
+	if dump.terrain ~= nil then
+		compare(dump.terrain, terrain, "terrain")
+	end
+end
+
+local function parse_args()
+	local opts = { verbose = false, delta = false }
+	local i = 1
+	while i <= #arg do
+		local a = arg[i]
+		if a == "--verbose" then
+			opts.verbose = true
+		elseif a == "--delta" then
+			opts.delta = true
+		elseif a == "--help" or a == "-h" then
+			opts.help = true
+		elseif a == "--new" or a == "--old" then
+			i = i + 1
+			if not arg[i] then
+				error("missing value for " .. a, 0)
+			end
+			opts[a:sub(3)] = arg[i]
+		else
+			error("unknown argument: " .. a, 0)
+		end
+		i = i + 1
+	end
+	return opts
+end
+
+local function print_report(opts)
+	for i = 1, #report.bad do print(report.bad[i]) end
+	if opts.verbose then
+		for i = 1, #report.allowed do
+			print(report.allowed[i])
+		end
+	end
+end
+
+local function maybe_delta(opts, dump)
+	if not (opts.old or opts.delta) then return true end
+	local old = load_old_dump(opts)
+	if not old then return false end
+	report_delta(old, dump)
+	return true
+end
+
+local function main()
+	local opts = parse_args()
+	if opts.help then
+		print(USAGE)
+		return 0
+	end
+	local dump = load_new_dump(opts)
+	if not dump then return 2 end
+	local terrain, introduced = load_stubs()
+	if not terrain then return 2 end
+	compare_all(dump, terrain, introduced)
+	print_report(opts)
+	if not maybe_delta(opts, dump) then return 2 end
+	print(string.format("apidiff: %d unclassified, %d allowed",
+		#report.bad, #report.allowed))
+	return #report.bad > 0 and 1 or 0
+end
+
+local ok, code = pcall(main)
+if not ok then
+	io.stderr:write("apidiff: " .. tostring(code) .. "\n")
+	os.exit(2)
+end
+os.exit(code or 0)

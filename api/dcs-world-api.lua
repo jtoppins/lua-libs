@@ -1,7 +1,7 @@
 --[[ DCS World Lua Type Definitions
-Generated from schema: dcs-world-api-schema.json
-DO NOT MODIFY - AUTO-GENERATED FILE
-Generated on: 2025-05-25T17:18:57.070587
+Hand-maintained stub of the DCS World mission scripting environment.
+Reconciled against the DCS environment dump on the `dcs-env-dump`
+branch (DCS 2.9.23).
 --]]
 
 ---@meta
@@ -79,6 +79,34 @@ function env.getValueDictByKey(key) end
 --- Shows the training interface. Note: Undocumented function in the DCS API.
 function env.showTraining() end
 
+--- Provides access to the in-game developer console for output, positioning, and visibility control.
+---@class console
+console = console or {}
+--- Selects which console environment subsequent console calls affect.
+---@enum console.Env
+console.Env = { MAIN = 0, MISSION = 1 }
+--- Clears all text from the console display.
+console.clear = emptyfunc
+--- Clears the console input history.
+console.clearHistory = emptyfunc
+--- Writes a line of input to the console.
+console["in"] = emptyfunc
+--- Writes a line of text to the console output.
+console.out = emptyfunc
+--- Sets the active console environment.
+console.setEnv = emptyfunc
+--- Sets the console cursor position.
+console.setPos = emptyfunc
+--- Toggles console visibility.
+console.toggle = emptyfunc
+
+--- Provides radio constants used by mission scripts and trigger actions.
+---@class radio
+radio = radio or {}
+--- Enumerator for radio modulation types used by transmissions.
+---@enum radio.modulation
+radio.modulation = { AM = 0, FM = 1 }
+
 
 --- Provides functions for multiplayer networking, including chat, player management, and server administration.
 ---@class net
@@ -106,16 +134,6 @@ function env.showTraining() end
 ---@field PS_CAR number #READONLY Statistic ID for counting player's ground vehicle kills.
 ---@field PS_CRASH number #READONLY Statistic ID for counting player's crashes.
 ---@field PS_EJECT number #READONLY Statistic ID for counting player's ejections.
----@field PS_EXTRA_ALLY_AAA number #READONLY Statistic ID for counting player's friendly AAA kills.
----@field PS_EXTRA_ALLY_FIGHTERS number #READONLY Statistic ID for counting player's friendly fighter kills.
----@field PS_EXTRA_ALLY_SAM number #READONLY Statistic ID for counting player's friendly SAM kills.
----@field PS_EXTRA_ALLY_TRANSPORTS number #READONLY Statistic ID for counting player's friendly transport kills.
----@field PS_EXTRA_ALLY_TROOPS number #READONLY Statistic ID for counting player's friendly ground troop kills.
----@field PS_EXTRA_ENEMY_AAA number #READONLY Statistic ID for counting player's enemy AAA kills.
----@field PS_EXTRA_ENEMY_FIGHTERS number #READONLY Statistic ID for counting player's enemy fighter kills.
----@field PS_EXTRA_ENEMY_SAM number #READONLY Statistic ID for counting player's enemy SAM kills.
----@field PS_EXTRA_ENEMY_TRANSPORTS number #READONLY Statistic ID for counting player's enemy transport kills.
----@field PS_EXTRA_ENEMY_TROOPS number #READONLY Statistic ID for counting player's enemy ground troop kills.
 ---@field PS_LAND number #READONLY Statistic ID for counting player's successful landings.
 ---@field PS_PING number #READONLY Statistic ID for player's network latency in milliseconds.
 ---@field PS_PLANE number #READONLY Statistic ID for counting player's aircraft kills.
@@ -125,6 +143,38 @@ function env.showTraining() end
 ---@field RESUME_ON_LOAD number #READONLY Constant for automatic mission resumption on load.
 ---@field RESUME_WITH_CLIENTS number #READONLY Constant for mission resumption when clients connect.
 net = net or {}
+net.CHAT_ALL = -1
+net.CHAT_TEAM = -2
+net.ERR_BAD_CALLSIGN = 102
+net.ERR_BANNED = 101
+net.ERR_CONNECT_FAILED = 2
+net.ERR_DENIED_TRIAL_ONLY = 106
+net.ERR_INVALID_ADDRESS = 1
+net.ERR_INVALID_PASSWORD = 100
+net.ERR_KICKED = 104
+net.ERR_NOT_ALLOWED = 107
+net.ERR_PROTOCOL_ERROR = 4
+net.ERR_REFUSED = 105
+net.ERR_SERVER_FULL = 108
+net.ERR_TAINTED_CLIENT = 103
+net.ERR_THATS_OKAY = 0
+net.ERR_TIMEOUT = 5
+net.ERR_WRONG_VERSION = 3
+net.GAME_MODE_CONQUEST = 2
+net.GAME_MODE_LAST_MAN_STANDING = 1
+net.GAME_MODE_MISSION = 0
+net.GAME_MODE_TEAM_DEATH_MATCH = 3
+net.PS_CAR = 2
+net.PS_CRASH = 1
+net.PS_EJECT = 7
+net.PS_LAND = 6
+net.PS_PING = 0
+net.PS_PLANE = 3
+net.PS_SCORE = 5
+net.PS_SHIP = 4
+net.RESUME_MANUAL = 0
+net.RESUME_ON_LOAD = 1
+net.RESUME_WITH_CLIENTS = 2
 --- Sends a chat message to players in the multiplayer session.
 ---@version 2.5.0
 ---@param message string Text content of the message.
@@ -252,6 +302,23 @@ function net.set_slot(unknown) end
 ---@param unknown? any Unknown parameter(s).
 ---@return any
 function net.trace(unknown) end
+
+--- Returns the coalition a player currently belongs to.
+---@param playerId number Target player's unique identifier.
+---@return number
+function net.get_coalition(playerId) end
+
+--- Moves a player to the specified coalition without changing their slot.
+---@param playerId number Target player's unique identifier.
+---@param coaId number Coalition ID (1 for Red, 2 for Blue).
+function net.set_coalition(playerId, coaId) end
+
+--- Resets the join cooldown timer for all players on the server.
+function net.resetJoinCooldownEndForAll() end
+
+--- Resets the join cooldown timer for a specific player.
+---@param playerId number Target player's unique identifier.
+function net.resetJoinCooldownEndForPlayer(playerId) end
 
 
 --- Provides functions for measuring mission time and scheduling deferred function execution in the DCS World environment.
@@ -416,6 +483,214 @@ trigger.action.setMarkupColorFill = emptyfunc
 trigger.action.setMarkupTypeLine = emptyfunc
 trigger.action.setMarkupPositionEnd = emptyfunc
 trigger.action.setMarkupPositionStart = emptyfunc
+
+--- Activates a previously deactivated group, starting its AI and mission behavior.
+---@param group Group The group to activate.
+function trigger.action.activateGroup(group) end
+
+--- Adds a custom command entry to the mission's "Other" command list.
+---@param command string Name of the command to add.
+function trigger.action.addOtherCommand(command) end
+
+--- Adds a custom command entry to the "Other" command list for a coalition.
+---@param coalition coalition.side Coalition the command is visible to.
+---@param command string Name of the command to add.
+function trigger.action.addOtherCommandForCoalition(coalition, command) end
+
+--- Adds a custom command entry to the "Other" command list for a group.
+---@param group Group Group the command is visible to.
+---@param command string Name of the command to add.
+function trigger.action.addOtherCommandForGroup(group, command) end
+
+--- Applies a capture-the-flag color tag to a unit for CTF-style missions.
+---@param unit Unit Unit to apply the tag to.
+---@param color number Team color tag value (e.g. 1 for red, 2 for blue).
+function trigger.action.ctfColorTag(unit, color) end
+
+--- Deactivates a group, stopping its AI and removing it from the mission until reactivated.
+---@param group Group The group to deactivate.
+function trigger.action.deactivateGroup(group) end
+
+--- Creates a large smoke and fire effect at the specified position.
+---@param pos Vec3 Position of the effect.
+---@param size number Effect size (1-10).
+---@param density number Smoke density (1-10).
+---@param time number Duration of the effect in seconds.
+function trigger.action.effectSmokeBig(pos, size, density, time) end
+
+--- Stops a large smoke and fire effect at the specified position.
+---@param pos Vec3 Position of the effect to stop.
+function trigger.action.effectSmokeStop(pos) end
+
+--- Creates an explosion at the specified position.
+---@param pos Vec3 Position of the explosion center.
+---@param power number Explosive power in kilograms of TNT.
+function trigger.action.explosion(pos, power) end
+
+--- Resumes movement for a ground group that was previously stopped.
+---@param group Group The group to continue moving.
+function trigger.action.groupContinueMoving(group) end
+
+--- Orders a ground group to stop and hold its current position.
+---@param group Group The group to stop.
+function trigger.action.groupStopMoving(group) end
+
+--- Drops an illumination bomb at the specified position, lighting the area.
+---@param pos Vec3 Position over which the bomb is dropped.
+---@param power number Brightness of the illumination effect.
+function trigger.action.illuminationBomb(pos, power) end
+
+--- Plays a sound file for all players in the mission.
+---@param filename string Mission-relative path of the sound file to play.
+function trigger.action.outSound(filename) end
+
+--- Plays a sound file for a specific coalition.
+---@param coalition coalition.side Coalition that hears the sound.
+---@param filename string Mission-relative path of the sound file to play.
+function trigger.action.outSoundForCoalition(coalition, filename) end
+
+--- Plays a sound file for a specific country.
+---@param country country.id Country that hears the sound.
+---@param filename string Mission-relative path of the sound file to play.
+function trigger.action.outSoundForCountry(country, filename) end
+
+--- Plays a sound file for a specific group.
+---@param group Group Group that hears the sound.
+---@param filename string Mission-relative path of the sound file to play.
+function trigger.action.outSoundForGroup(group, filename) end
+
+--- Plays a sound file for a specific unit.
+---@param unit Unit Unit that hears the sound.
+---@param filename string Mission-relative path of the sound file to play.
+function trigger.action.outSoundForUnit(unit, filename) end
+
+--- Stops all sounds started with the outSound family of functions.
+function trigger.action.outSoundStop() end
+
+--- Displays a message to all players on the F10 map menu.
+---@param message string Text content to display.
+---@param displayTime number Seconds the message stays visible.
+---@param clearView boolean When `true`, also show the message in the game view.
+function trigger.action.outText(message, displayTime, clearView) end
+
+--- Displays a message to a specific coalition on the F10 map menu.
+---@param coalition coalition.side Coalition that sees the message.
+---@param message string Text content to display.
+---@param displayTime number Seconds the message stays visible.
+---@param clearView boolean When `true`, also show the message in the game view.
+function trigger.action.outTextForCoalition(coalition, message, displayTime, clearView) end
+
+--- Displays a message to a specific country on the F10 map menu.
+---@param country country.id Country that sees the message.
+---@param message string Text content to display.
+---@param displayTime number Seconds the message stays visible.
+---@param clearView boolean When `true`, also show the message in the game view.
+function trigger.action.outTextForCountry(country, message, displayTime, clearView) end
+
+--- Displays a message to a specific group on the F10 map menu.
+---@param group Group Group that sees the message.
+---@param message string Text content to display.
+---@param displayTime number Seconds the message stays visible.
+---@param clearView boolean When `true`, also show the message in the game view.
+function trigger.action.outTextForGroup(group, message, displayTime, clearView) end
+
+--- Displays a message to a specific unit on the F10 map menu.
+---@param unit Unit Unit that sees the message.
+---@param message string Text content to display.
+---@param displayTime number Seconds the message stays visible.
+---@param clearView boolean When `true`, also show the message in the game view.
+function trigger.action.outTextForUnit(unit, message, displayTime, clearView) end
+
+--- Queues one or more AI tasks at the end of the group's current task list.
+---@param group Group Group to receive the tasks.
+---@param ... Task One or more task tables to queue.
+function trigger.action.pushAITask(group, ...) end
+
+--- Transmits an audio file over the radio at the specified frequency.
+---@param filename string Mission-relative path of the audio file.
+---@param frequency number Radio frequency in Hz.
+---@param modulation radio.modulation Modulation type of the transmission.
+---@param loop boolean `true` to loop the transmission until stopped.
+function trigger.action.radioTransmission(filename, frequency, modulation, loop) end
+
+--- Removes a custom command entry from the mission's "Other" command list.
+---@param command string Name of the command to remove.
+function trigger.action.removeOtherCommand(command) end
+
+--- Removes a custom command entry from the "Other" command list for a coalition.
+---@param coalition coalition.side Coalition the command was visible to.
+---@param command string Name of the command to remove.
+function trigger.action.removeOtherCommandForCoalition(coalition, command) end
+
+--- Removes a custom command entry from the "Other" command list for a group.
+---@param group Group Group the command was visible to.
+---@param command string Name of the command to remove.
+function trigger.action.removeOtherCommandForGroup(group, command) end
+
+--- Replaces a group's current AI task list with the given tasks.
+---@param group Group Group to assign tasks to.
+---@param ... Task One or more task tables to assign.
+function trigger.action.setAITask(group, ...) end
+
+--- Disables the AI of a group, freezing it in place.
+---@param group Group The group whose AI is switched off.
+function trigger.action.setGroupAIOff(group) end
+
+--- Re-enables the AI of a group previously switched off.
+---@param group Group The group whose AI is switched on.
+function trigger.action.setGroupAIOn(group) end
+
+--- Places internal cargo on a unit, affecting its mass and payload.
+---@param unit Unit Unit to receive the cargo.
+---@param cargoName string Name of the cargo item.
+---@param mass number Mass of the cargo in kilograms.
+function trigger.action.setUnitInternalCargo(unit, cargoName, mass) end
+
+--- Sets the value of a user flag that mission scripts can query.
+---@param flagName string Name of the user flag to set.
+---@param value boolean|number New value of the flag.
+function trigger.action.setUserFlag(flagName, value) end
+
+--- Fires a signal flare at the specified position.
+---@param pos Vec3 Position where the flare fires.
+---@param color trigger.flareColor Color of the flare.
+---@param dir number Emission direction in degrees (0 = north).
+function trigger.action.signalFlare(pos, color, dir) end
+
+--- Creates a column of colored smoke at the specified position.
+---@param pos Vec3 Position where the smoke appears.
+---@param color trigger.smokeColor Color of the smoke.
+function trigger.action.smoke(pos, color) end
+
+--- Stops the active radio transmission started with radioTransmission.
+function trigger.action.stopRadioTransmission() end
+
+--- Fires a user-defined event that mission scripts can handle with world.onEvent.
+---@param name string Name of the user event.
+---@param data? any Optional payload passed with the event.
+function trigger.action.userEvent(name, data) end
+
+trigger.misc = {}
+--- Registers a runtime trigger that calls an action function when a condition is met.
+---@param condition fun(...) Function returning `true` when the trigger should fire.
+---@param action fun(...) Function executed when the condition returns `true`.
+function trigger.misc.addTrigger(condition, action) end
+
+--- Adds a circular trigger zone to the mission at runtime.
+---@param name string Name of the new zone.
+---@param point Vec3 Center position of the zone.
+---@param radius number Zone radius in meters.
+function trigger.misc.addZone(name, point, radius) end
+
+--- Returns the current value of a user flag set with `trigger.action.setUserFlag`.
+---@param flagName string Name of the user flag to query.
+---@return boolean
+function trigger.misc.getUserFlag(flagName) end
+
+--- Returns the trigger zone with the given name, or `nil` if it does not exist.
+---@param zoneName string Name of the zone to find.
+---@return Zone|nil
+function trigger.misc.getZone(zoneName) end
 
 --- Provides functions for querying atmospheric conditions in the DCS World environment, including wind, temperature, and pressure data.
 ---@class atmosphere
@@ -1046,6 +1321,8 @@ function missionCommands.doAction(path) end
 
 
 --- Provides functions and constants for controlling core DCS World simulation behavior and accessing mission data. Note: Only available in server environment.
+-- Note: no `dcs` global appears in the DCS 2.9.23 mission-environment
+-- dump, so this namespace is unverified in-game.
 ---@class dcs
 ---@field UNIT_NAME string #READONLY Constant string identifier for accessing a unit's name property.
 ---@field UNIT_TYPE string #READONLY Constant string identifier for accessing a unit's type property.
@@ -1344,6 +1621,14 @@ function StaticObject:getDesc() end
 ---@version 1.2.0
 ---@return number
 function StaticObject:getID() end
+
+--- Returns this static object's name identifier, which may be either its mission editor name or runtime ID depending on context.
+---@return string
+function StaticObject:getName() end
+
+--- Returns the type name of this static object as defined in the DCS database.
+---@return string
+function StaticObject:getTypeName() end
 
 --- Returns a `coalition.side` enumerator value indicating which faction this static object belongs to.
 ---@version 1.2.0
@@ -1861,6 +2146,18 @@ function Unit:getNumber() end
 ---@return Unit.Category
 function Unit:getCategoryEx() end
 
+--- Returns this unit's name identifier, which may be either its mission editor name or runtime ID depending on context.
+---@return string
+function Unit:getName() end
+
+--- Returns two `Object.Category` values indicating this unit's primary and secondary classification.
+---@return Object.Category
+function Unit:getCategory() end
+
+--- Returns the type name of this unit as defined in the DCS database.
+---@return string
+function Unit:getTypeName() end
+
 --- Returns the `number` representing the runtime object ID of the unit. Every simulation object has a unique objectID.
 ---@version 1.2.4
 ---@return number
@@ -2264,6 +2561,31 @@ function world.runPersistenceHandlers() end
 ---@param handler fun(...) The persistence handler function.
 function world.setPersistenceHandler(handler) end
 
+--- Forwards values to all registered persistence handlers as a passthrough operation.
+---@param ... any Values forwarded to the persistence handlers.
+function world.setPersistencePassthrough(...) end
+
+world.weather = {}
+--- Returns the current fog thickness used by the weather system.
+---@return number
+function world.weather.getFogThickness() end
+
+--- Returns the current fog visibility distance in meters.
+---@return number
+function world.weather.getFogVisibilityDistance() end
+
+--- Enables or disables animated fog movement.
+---@param enabled boolean `true` to animate fog movement, `false` to keep it static.
+function world.weather.setFogAnimation(enabled) end
+
+--- Sets the fog thickness used by the weather system.
+---@param thickness number Fog thickness in meters.
+function world.weather.setFogThickness(thickness) end
+
+--- Sets the fog visibility distance in meters.
+---@param distance number Visibility distance in meters.
+function world.weather.setFogVisibilityDistance(distance) end
+
 
 
 -- Type Definitions (Enums, Aliases, Records/Classes)
@@ -2512,12 +2834,12 @@ AI.Skill = AI.Skill or {}
 ---@version 1.2.0
 ---@enum AI.Skill
 AI.Skill = {
-    PLAYER = "PLAYER",
-    CLIENT = "CLIENT",
-    AVERAGE = "AVERAGE",
-    GOOD = "GOOD",
-    HIGH = "HIGH",
-    EXCELLENT = "EXCELLENT"
+    PLAYER = "Player",
+    CLIENT = "Client",
+    AVERAGE = "Average",
+    GOOD = "Good",
+    HIGH = "High",
+    EXCELLENT = "Excellent"
 }
 
 --- Defines the structure of options applicable to AI-controlled aircraft.
@@ -2553,7 +2875,8 @@ AI.Option.Air.id = {
     JETT_TANKS_IF_EMPTY = 25,
     FORCED_ATTACK = 26,
     PREFER_VERTICAL = 32,
-    ALLOW_FORMATION_SIDE_SWAP = 35
+    ALLOW_FORMATION_SIDE_SWAP = 35,
+    LANDING_OPTIONS = 36
 }
 
 --- Defines the structure of option values for AI-controlled aircraft settings.
@@ -3160,6 +3483,118 @@ VoiceChat.RadioHandlersSingletons = {
 }
 
 country = country or {}
+country.ABKHAZIA = 18
+country.AFGHANISTAN = 91
+country.AGGRESSORS = 7
+country.ALGERIA = 70
+country.ARGENTINA = 83
+country.AUSTRALIA = 21
+country.AUSTRIA = 23
+country.BAHRAIN = 65
+country.BELARUS = 24
+country.BELGIUM = 11
+country.BOLIVIA = 86
+country.BRAZIL = 64
+country.BULGARIA = 25
+country.CANADA = 8
+country.CHEZH_REPUBLIC = 26
+country.CHILE = 63
+country.CHINA = 27
+country.CJTF_BLUE = 80
+country.CJTF_RED = 81
+country.CROATIA = 28
+country.CUBA = 76
+country.CYPRUS = 84
+country.DENMARK = 13
+country.ECUADOR = 90
+country.EGYPT = 29
+country.ETHIOPIA = 62
+country.FINLAND = 30
+country.FRANCE = 5
+country.GDR = 78
+country.GEORGIA = 16
+country.GERMANY = 6
+country.GHANA = 87
+country.GREECE = 31
+country.HONDURAS = 61
+country.HUNGARY = 32
+country.INDIA = 33
+country.INDONESIA = 60
+country.INSURGENTS = 17
+country.IRAN = 34
+country.IRAQ = 35
+country.ISRAEL = 15
+country.ITALIAN_SOCIAL_REPUBLIC = 69
+country.ITALY = 20
+country.JAPAN = 36
+country.JORDAN = 59
+country.KAZAKHSTAN = 37
+country.KUWAIT = 71
+country.LEBANON = 79
+country.LIBYA = 58
+country.MALAYSIA = 57
+country.MEXICO = 56
+country.MOROCCO = 55
+country["NEW ZEALAND"] = 92
+country.NIGERIA = 88
+country.NORTH_KOREA = 38
+country.NORWAY = 12
+country.OMAN = 73
+country.PAKISTAN = 39
+country.PERU = 89
+country.PHILIPPINES = 54
+country.POLAND = 40
+country.PORTUGAL = 77
+country.QATAR = 72
+country.ROMANIA = 41
+country.RUSSIA = 0
+country.SAUDI_ARABIA = 42
+country.SERBIA = 43
+country.SLOVAKIA = 44
+country.SLOVENIA = 85
+country.SOUTH_AFRICA = 75
+country.SOUTH_KOREA = 45
+country.SOUTH_OSETIA = 19
+country.SPAIN = 9
+country.SUDAN = 53
+country.SWEDEN = 46
+country.SWITZERLAND = 22
+country.SYRIA = 47
+country.THAILAND = 52
+country.THE_NETHERLANDS = 10
+country.THIRDREICH = 66
+country.TUNISIA = 51
+country.TURKEY = 3
+country.UK = 4
+country.UKRAINE = 1
+country.UNITED_ARAB_EMIRATES = 74
+country.UN_PEACEKEEPERS = 82
+country.USA = 2
+country.USSR = 68
+country.VENEZUELA = 50
+country.VIETNAM = 49
+country.YEMEN = 48
+country.YUGOSLAVIA = 67
+country.maxIndex = 92
+country.next_index = 93
+
+--- Add a country to the country database under the given index.
+-- DCS exposes these three functions without documenting their
+-- parameters; the signatures here are best-effort.
+---@param name string Country name to register.
+---@param index number Numeric country id to register the name under.
+function country.add(name, index) end
+
+--- Look up the country record registered under a numeric index.
+---@param index number Numeric country id.
+---@return table|nil Country record, if the index is registered.
+function country.get(index) end
+
+--- Return the numeric index following the given country index.
+---@param index number Numeric country id.
+---@return number|nil Next registered country index, if any.
+function country.next(index) end
+
 country.id = country.id or {}
 --- Enumerator for country identifiers, used to specify nation affiliation for units and coalition forces in the DCS World.
 ---@enum country.id
@@ -3246,9 +3681,9 @@ country.id = {
     CJTF_BLUE = 80,
     CJTF_RED = 81,
     UN_PEACEKEEPERS = 82,
-    Argentina = 83,
-    Cyprus = 84,
-    Slovenia = 85,
+    ARGENTINA = 83,
+    CYPRUS = 84,
+    SLOVENIA = 85,
     BOLIVIA = 86,
     GHANA = 87,
     NIGERIA = 88,
@@ -3262,99 +3697,104 @@ country.name = country.name or {}
 --- Enumerator for retrieving country names from numeric identifiers, providing a reverse lookup of country.id values.
 ---@enum country.name
 country.name = {
-    ["0"] = "RUSSIA",
-    ["1"] = "UKRAINE",
-    ["2"] = "USA",
-    ["3"] = "TURKEY",
-    ["4"] = "UK",
-    ["5"] = "FRANCE",
-    ["6"] = "GERMANY",
-    ["7"] = "AGGRESSORS",
-    ["8"] = "CANADA",
-    ["9"] = "SPAIN",
-    ["10"] = "THE_NETHERLANDS",
-    ["11"] = "BELGIUM",
-    ["12"] = "NORWAY",
-    ["13"] = "DENMARK",
-    ["14"] = "ISRAEL",
-    ["15"] = "GEORGIA",
-    ["16"] = "INSURGENTS",
-    ["17"] = "ABKHAZIA",
-    ["18"] = "SOUTH_OSETIA",
-    ["19"] = "ITALY",
-    ["20"] = "AUSTRALIA",
-    ["21"] = "SWITZERLAND",
-    ["22"] = "AUSTRIA",
-    ["23"] = "BELARUS",
-    ["24"] = "BULGARIA",
-    ["25"] = "CHEZH_REPUBLIC",
-    ["26"] = "CHINA",
-    ["27"] = "CROATIA",
-    ["28"] = "EGYPT",
-    ["29"] = "FINLAND",
-    ["30"] = "GREECE",
-    ["31"] = "HUNGARY",
-    ["32"] = "INDIA",
-    ["33"] = "IRAN",
-    ["34"] = "IRAQ",
-    ["35"] = "JAPAN",
-    ["36"] = "KAZAKHSTAN",
-    ["37"] = "NORTH_KOREA",
-    ["38"] = "PAKISTAN",
-    ["39"] = "POLAND",
-    ["40"] = "ROMANIA",
-    ["41"] = "SAUDI_ARABIA",
-    ["42"] = "SERBIA",
-    ["43"] = "SLOVAKIA",
-    ["44"] = "SOUTH_KOREA",
-    ["45"] = "SWEDEN",
-    ["46"] = "SYRIA",
-    ["47"] = "YEMEN",
-    ["48"] = "VIETNAM",
-    ["49"] = "VENEZUELA",
-    ["50"] = "TUNISIA",
-    ["51"] = "THAILAND",
-    ["52"] = "SUDAN",
-    ["53"] = "PHILIPPINES",
-    ["54"] = "MOROCCO",
-    ["55"] = "MEXICO",
-    ["56"] = "MALAYSIA",
-    ["57"] = "LIBYA",
-    ["58"] = "JORDAN",
-    ["59"] = "INDONESIA",
-    ["60"] = "HONDURAS",
-    ["61"] = "ETHIOPIA",
-    ["62"] = "CHILE",
-    ["63"] = "BRAZIL",
-    ["64"] = "BAHRAIN",
-    ["65"] = "THIRDREICH",
-    ["66"] = "YUGOSLAVIA",
-    ["67"] = "USSR",
-    ["68"] = "ITALIAN_SOCIAL_REPUBLIC",
-    ["69"] = "ALGERIA",
-    ["70"] = "KUWAIT",
-    ["71"] = "QATAR",
-    ["72"] = "OMAN",
-    ["73"] = "UNITED_ARAB_EMIRATES",
-    ["74"] = "SOUTH_AFRICA",
-    ["75"] = "CUBA",
-    ["76"] = "PORTUGAL",
-    ["77"] = "GDR",
-    ["78"] = "LEBANON",
-    ["79"] = "CJTF_BLUE",
-    ["80"] = "CJTF_RED",
-    ["81"] = "UN_PEACEKEEPERS",
-    ["82"] = "ARGENTINA",
-    ["83"] = "CYPRUS",
-    ["84"] = "SLOVENIA",
-    ["85"] = "BOLIVIA",
-    ["86"] = "GHANA",
-    ["87"] = "NIGERIA",
-    ["88"] = "PERU",
-    ["89"] = "ECUADOR",
-    ["90"] = "AFGHANISTAN",
-    ["91"] = "NEW_ZEALAND"
+    [0] = "RUSSIA",
+    [1] = "UKRAINE",
+    [2] = "USA",
+    [3] = "TURKEY",
+    [4] = "UK",
+    [5] = "FRANCE",
+    [6] = "GERMANY",
+    [7] = "AGGRESSORS",
+    [8] = "CANADA",
+    [9] = "SPAIN",
+    [10] = "THE_NETHERLANDS",
+    [11] = "BELGIUM",
+    [12] = "NORWAY",
+    [13] = "DENMARK",
+    [15] = "ISRAEL",
+    [16] = "GEORGIA",
+    [17] = "INSURGENTS",
+    [18] = "ABKHAZIA",
+    [19] = "SOUTH_OSETIA",
+    [20] = "ITALY",
+    [21] = "AUSTRALIA",
+    [22] = "SWITZERLAND",
+    [23] = "AUSTRIA",
+    [24] = "BELARUS",
+    [25] = "BULGARIA",
+    [26] = "CHEZH_REPUBLIC",
+    [27] = "CHINA",
+    [28] = "CROATIA",
+    [29] = "EGYPT",
+    [30] = "FINLAND",
+    [31] = "GREECE",
+    [32] = "HUNGARY",
+    [33] = "INDIA",
+    [34] = "IRAN",
+    [35] = "IRAQ",
+    [36] = "JAPAN",
+    [37] = "KAZAKHSTAN",
+    [38] = "NORTH_KOREA",
+    [39] = "PAKISTAN",
+    [40] = "POLAND",
+    [41] = "ROMANIA",
+    [42] = "SAUDI_ARABIA",
+    [43] = "SERBIA",
+    [44] = "SLOVAKIA",
+    [45] = "SOUTH_KOREA",
+    [46] = "SWEDEN",
+    [47] = "SYRIA",
+    [48] = "YEMEN",
+    [49] = "VIETNAM",
+    [50] = "VENEZUELA",
+    [51] = "TUNISIA",
+    [52] = "THAILAND",
+    [53] = "SUDAN",
+    [54] = "PHILIPPINES",
+    [55] = "MOROCCO",
+    [56] = "MEXICO",
+    [57] = "MALAYSIA",
+    [58] = "LIBYA",
+    [59] = "JORDAN",
+    [60] = "INDONESIA",
+    [61] = "HONDURAS",
+    [62] = "ETHIOPIA",
+    [63] = "CHILE",
+    [64] = "BRAZIL",
+    [65] = "BAHRAIN",
+    [66] = "THIRDREICH",
+    [67] = "YUGOSLAVIA",
+    [68] = "USSR",
+    [69] = "ITALIAN_SOCIAL_REPUBLIC",
+    [70] = "ALGERIA",
+    [71] = "KUWAIT",
+    [72] = "QATAR",
+    [73] = "OMAN",
+    [74] = "UNITED_ARAB_EMIRATES",
+    [75] = "SOUTH_AFRICA",
+    [76] = "CUBA",
+    [77] = "PORTUGAL",
+    [78] = "GDR",
+    [79] = "LEBANON",
+    [80] = "CJTF_BLUE",
+    [81] = "CJTF_RED",
+    [82] = "UN_PEACEKEEPERS",
+    [83] = "ARGENTINA",
+    [84] = "CYPRUS",
+    [85] = "SLOVENIA",
+    [86] = "BOLIVIA",
+    [87] = "GHANA",
+    [88] = "NIGERIA",
+    [89] = "PERU",
+    [90] = "ECUADOR",
+    [91] = "AFGHANISTAN",
+    [92] = "NEW ZEALAND"
 }
+
+local countrydata = require("country-data")
+country.names = countrydata.names
+country.by_idx = countrydata.by_idx
+country.by_country = countrydata.by_country
 
 --- Defines the structure of a Lua table detailing configuration options for a group attack mission.
 --- (Data structure definition for TaskAttackGroupParams. Not a globally accessible table.)
@@ -3832,11 +4272,11 @@ world.BirthPlace = {
     wsBirthPlace_Air = 1,
     wsBirthPlace_RunWay = 4,
     wsBirthPlace_Park = 5,
-    wsBirthPlace_Heliport_Hot = 9,
-    wsBirthPlace_Heliport_Cold = 10,
+    wsBirthPlace_Heliport_Hot = 10,
+    wsBirthPlace_Heliport_Cold = 11,
     wsBirthPlace_Ship = 3,
-    wsBirthPlace_Ship_Hot = 12,
-    wsBirthPlace_Ship_Cold = 11
+    wsBirthPlace_Ship_Hot = 13,
+    wsBirthPlace_Ship_Cold = 12
 }
 
 world.VolumeType = world.VolumeType or {}
